@@ -136,3 +136,9 @@ class Mood(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     user: Mapped["User"] = relationship(back_populates="moods")
+
+class LoginSession(Base):
+    __tablename__ = "login_sessions"
+    digest: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id_fk: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    expires: Mapped[int] = mapped_column(Integer)

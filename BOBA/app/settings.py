@@ -26,12 +26,12 @@ class Settings(BaseModel):
     # xai | openai | ollama | rule
     default_model_provider: str = os.getenv(
         "DEFAULT_MODEL_PROVIDER",
-        "xai"
+        "ollama"
     )
 
     default_model_name: str = os.getenv(
         "DEFAULT_MODEL_NAME",
-        "grok-4"
+        "llama3.2:latest"
     )
 
     # ===============================

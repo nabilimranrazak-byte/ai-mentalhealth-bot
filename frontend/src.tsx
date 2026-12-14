@@ -1,0 +1,470 @@
+import { useEffect, useState, useRef } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  PawPrint,
+  ArrowUp,
+  Plus,
+  BookOpen,
+  Headphones,
+  BriefcaseBusiness,
+  MessageCircle,
+  LogOut,
+  Trash2,
+  Menu,
+  X,
+  Heart,
+  ChevronRight,
+  RefreshCw,
+  ShieldCheck,
+} from "lucide-react";
+import "./style.css";
+
+const modes = [
+  ["Companion", MessageCircle, "Just chat", "What’s on your mind?"],
+  ["Study", BookOpen, "Learn together", "What are you studying?"],
+  ["Work", BriefcaseBusiness, "Plan a task", "What are you working on?"],
+  ["Listen", Headphones, "Talk it out", "I’m all ears."],
+] as const;
+type Entry = { role: string; content: string; source?: string };
+type Chat = { id: number; title: string };
+async function api(
+  path: string,
+  body?: object,
+  method = body ? "POST" : "GET",
+) {
+  const r = await fetch(path, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const result = await r.json();
+  if (!r.ok) {
+    if (r.status === 401 && !path.startsWith("/auth")) window.location.reload();
+    throw Error(
+      typeof result.detail === "string"
+        ? result.detail
+        : "Please check your details.",
+    );
+  }
+  return result;
+}
+function Brand() {
+  return (
+    <div className="brand flex items-center gap-2">
+      <PawPrint fill="currentColor" />
+      BOBA
+    </div>
+  );
+}
+function Login({ enter }: { enter: (email: string) => void }) {
+  const [signup, set] = useState(true),
+    [err, error] = useState(""),
+    [busy, wait] = useState(false);
+  return (
+    <main className="login">
+      <section className="poster">
+        <Brand />
+        <div className="sun">
+          <img src="/boba_happy.png" />
+        </div>
+        <h1>Good to see you.</h1>
+        <p>A little company for your next big idea.</p>
+      </section>
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault();
+          wait(true);
+          error("");
+          try {
+            const user = await api(
+              "/auth/" + (signup ? "register" : "login"),
+              Object.fromEntries(new FormData(e.currentTarget)),
+            );
+            enter(user.email);
+          } catch (e) {
+            error(String(e));
+            wait(false);
+          }
+        }}
+      >
+        <h2>{signup ? "Meet BOBA" : "Welcome back"}</h2>
+        <p>
+          {signup
+            ? "Create a profile on this computer to get started."
+            : "Sign in to your local profile."}
+        </p>
+        <label>
+          Email
+          <input
+            type="email"
+            name="email"
+            placeholder="you@example.com"
+            required
+            autoComplete="email"
+          />
+        </label>
+        <label>
+          Password
+          <input
+            type="password"
+            name="password"
+            placeholder="At least 6 characters"
+            minLength={6}
+            required
+            autoComplete={signup ? "new-password" : "current-password"}
+          />
+        </label>
+        {err && <small role="alert">{err}</small>}
+        <button className="primary" disabled={busy}>
+          {signup ? "Create local profile" : "Sign in"}{" "}
+          <ChevronRight size={18} />
+        </button>
+        <button
+          className="switch"
+          type="button"
+          onClick={() => {
+            set(!signup);
+            error("");
+          }}
+        >
+          {signup
+            ? "Already have a profile? Sign in"
+            : "Create a local profile"}
+        </button>
+        <footer>
+          <ShieldCheck size={16} /> Local storage · No cloud account
+        </footer>
+      </form>
+    </main>
+  );
+}
+function App() {
+  const [email, enter] = useState(""),
+    [ready, setReady] = useState(false),
+    [chats, list] = useState<Chat[]>([]),
+    [id, choose] = useState<number | null>(null),
+    [entries, show] = useState<Entry[]>([]),
+    [mode, pick] = useState(0),
+    [models, options] = useState<string[]>([]),
+    [model, select] = useState("demo"),
+    [draft, write] = useState(""),
+    [busy, wait] = useState(false),
+    [err, error] = useState(""),
+    [open, toggle] = useState(false),
+    [moods, log] = useState<{ mood: string; day: string }[]>([]),
+    [journal, view] = useState(false);
+  const bottom = useRef<HTMLDivElement>(null);
+  async function refresh() {
+    const m = await api("/chat/models");
+    options(m);
+    select(m[0] || "demo");
+  }
+  function load() {
+    return api("/chat/history").then(list);
+  }
+  useEffect(() => {
+    api("/auth/me")
+      .then((u) => enter(u.email))
+      .catch(() => {})
+      .finally(() => setReady(true));
+  }, []);
+  useEffect(() => {
+    if (email)
+      Promise.all([load(), refresh(), api("/mood/recent").then(log)]).catch(
+        (e) => error(String(e)),
+      );
+  }, [email]);
+  useEffect(() => {
+    bottom.current?.scrollIntoView();
+  }, [entries, busy]);
+  if (!ready) return null;
+  if (!email) return <Login enter={enter} />;
+  async function change(cid: number | null) {
+    if (busy) return;
+    wait(true);
+    error("");
+    try {
+      show(cid ? await api("/chat/history/" + cid) : []);
+      choose(cid);
+      write("");
+      toggle(false);
+      view(false);
+    } catch (e) {
+      error(String(e));
+    } finally {
+      wait(false);
+    }
+  }
+  async function send() {
+    if (busy || !draft.trim()) return;
+    wait(true);
+    error("");
+    try {
+      const r = await api("/chat/text", {
+        message: draft,
+        mode: modes[mode][0],
+        model,
+        conversation_id: id,
+      });
+      show([
+        ...entries,
+        { role: "user", content: draft },
+        { role: "assistant", content: r.reply, source: r.source },
+      ]);
+      choose(r.conversation_id);
+      write("");
+      await load();
+    } catch (e) {
+      error(String(e));
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <div className="shell">
+      {open && (
+        <button
+          className="shade"
+          aria-label="Close navigation"
+          onClick={() => toggle(false)}
+        />
+      )}
+      <aside className={open ? "open" : ""}>
+        <Brand />
+        <button
+          className="primary"
+          disabled={busy}
+          onClick={() => change(null)}
+        >
+          <Plus size={18} />
+          New chat
+        </button>
+        <button
+          className="journal"
+          disabled={busy}
+          onClick={() => {
+            view(true);
+            toggle(false);
+          }}
+        >
+          <Heart size={18} />
+          Mood journal
+        </button>
+        <h4>Conversations</h4>
+        <nav>
+          {chats.length === 0 && <p>Your chats will appear here.</p>}
+          {chats.map((c) => (
+            <button
+              key={c.id}
+              disabled={busy}
+              className={id === c.id && !journal ? "active" : ""}
+              onClick={() => change(c.id)}
+            >
+              {c.title}
+            </button>
+          ))}
+        </nav>
+        <div className="account">
+          <span>{email}</span>
+          <button
+            aria-label="Sign out"
+            onClick={async () => {
+              await api("/auth/logout", {});
+              location.reload();
+            }}
+          >
+            <LogOut size={18} />
+          </button>
+        </div>
+      </aside>
+      <main className="workspace">
+        <header>
+          <button
+            className="hamburger"
+            aria-label="Menu"
+            onClick={() => toggle(true)}
+          >
+            <Menu />
+          </button>
+          <span className="status">
+            {model === "demo" ? "Scripted demo" : "Local AI"}
+          </span>
+          <select
+            aria-label="Model"
+            value={model}
+            disabled={busy}
+            onChange={(e) => select(e.target.value)}
+          >
+            {models.map((m) => (
+              <option key={m}>{m}</option>
+            ))}
+            <option value="demo">Scripted demo</option>
+          </select>
+          <button
+            aria-label="Refresh models"
+            disabled={busy}
+            onClick={() => refresh().catch((e) => error(String(e)))}
+          >
+            <RefreshCw size={16} />
+          </button>
+        </header>
+        {journal ? (
+          <section className="journalPage">
+            <button
+              className="float-right"
+              aria-label="Close"
+              onClick={() => view(false)}
+            >
+              <X />
+            </button>
+            <h2>How do you feel?</h2>
+            <p>Only you choose what to record.</p>
+            <div className="flex flex-wrap gap-2 my-6">
+              {[
+                "happy",
+                "neutral",
+                "anxious",
+                "sad",
+                "stressed",
+                "tired",
+                "angry",
+              ].map((m) => (
+                <button
+                  disabled={busy}
+                  key={m}
+                  onClick={async () => {
+                    wait(true);
+                    try {
+                      await api("/mood/log", { mood: m });
+                      log(await api("/mood/recent"));
+                    } catch (e) {
+                      error(String(e));
+                    } finally {
+                      wait(false);
+                    }
+                  }}
+                >
+                  {m}
+                </button>
+              ))}
+            </div>
+            <h4>Recent check-ins</h4>
+            {moods.map((m, i) => (
+              <p key={i}>
+                {m.day}　·　{m.mood}
+              </p>
+            ))}
+          </section>
+        ) : (
+          <>
+            <section className="scroll">
+              {!entries.length && !busy ? (
+                <div className="welcome">
+                  <img
+                    alt="BOBA"
+                    src={
+                      mode === 3
+                        ? "/boba_listening.png"
+                        : mode === 0
+                          ? "/boba_happy.png"
+                          : "/boba_idle.png"
+                    }
+                  />
+                  <h1>Hey, I’m BOBA.</h1>
+                  <p>What shall we do together?</p>
+                </div>
+              ) : (
+                <div className="messages">
+                  {id && (
+                    <button
+                      className="delete"
+                      aria-label="Delete conversation"
+                      disabled={busy}
+                      onClick={async () => {
+                        if (confirm("Delete this chat permanently?")) {
+                          await api("/chat/history/" + id, undefined, "DELETE");
+                          await change(null);
+                          await load();
+                        }
+                      }}
+                    >
+                      <Trash2 size={16} /> Delete chat
+                    </button>
+                  )}
+                  {entries.map((m, i) => (
+                    <article key={i} className={m.role}>
+                      {m.role === "assistant" && <img src="/boba_idle.png" />}
+                      <div>
+                        {m.content}
+                        {m.source && <footer>BOBA · {m.source}</footer>}
+                      </div>
+                    </article>
+                  ))}
+                  {busy && (
+                    <article role="status">
+                      <img src="/boba_thinking.png" />
+                      Thinking…
+                    </article>
+                  )}
+                  <div ref={bottom} />
+                </div>
+              )}
+            </section>
+            <div className="compose">
+              <div className="modes">
+                {modes.map(([title, Icon, desc], i) => (
+                  <button
+                    key={title}
+                    disabled={busy}
+                    aria-pressed={mode === i}
+                    onClick={() => pick(i)}
+                  >
+                    <Icon size={19} />
+                    {title}
+                    <small>{desc}</small>
+                  </button>
+                ))}
+              </div>
+              {err && <small role="alert">{err}</small>}
+              <div className="box">
+                <textarea
+                  rows={2}
+                  maxLength={3000}
+                  value={draft}
+                  disabled={busy}
+                  aria-label="Message"
+                  placeholder={modes[mode][3]}
+                  onKeyDown={(e) => {
+                    if (
+                      e.key === "Enter" &&
+                      !e.shiftKey &&
+                      !e.nativeEvent.isComposing
+                    ) {
+                      e.preventDefault();
+                      send();
+                    }
+                  }}
+                  onChange={(e) => write(e.target.value)}
+                />
+                <button
+                  aria-label="Send"
+                  disabled={busy || !draft.trim()}
+                  onClick={send}
+                >
+                  <ArrowUp />
+                </button>
+              </div>
+              <footer>
+                {model === "demo"
+                  ? "Preset replies · No AI model in use"
+                  : "Local AI can make mistakes"}{" "}
+                · BOBA is not a medical service.
+              </footer>
+            </div>
+          </>
+        )}
+      </main>
+    </div>
+  );
+}
+createRoot(document.getElementById("root")!).render(<App />);

@@ -20,8 +20,7 @@ class UserOut(BaseModel):
     diagnosis: Optional[str]
     last_seen: Optional[datetime]
 
-    class Config:
-        from_attributes = True
+    model_config = {"from_attributes":True}
 
 class ChatIn(BaseModel):
     user_id: str
@@ -44,8 +43,7 @@ class MessageOut(BaseModel):
     created_at: datetime
     annotations: Optional[dict] = None
 
-    class Config:
-        from_attributes = True
+    model_config = {"from_attributes":True}
 
 
 class ConversationSummary(BaseModel):
@@ -56,14 +54,12 @@ class ConversationSummary(BaseModel):
     last_message_at: Optional[datetime] = None
     last_message_preview: Optional[str] = None
 
-    class Config:
-        from_attributes = True
+    model_config = {"from_attributes":True}
 
 from typing import List
 from datetime import date
 
 class MoodLogIn(BaseModel):
-    user_id: str
     mood: str                    # "positive" | "neutral" | "negative" | "anxious" | etc.
     note: Optional[str] = None
     sentiment_score: Optional[float] = None  # e.g. VADER compound
@@ -77,5 +73,4 @@ class MoodOut(BaseModel):
     day: date
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = {"from_attributes":True}
