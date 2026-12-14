@@ -233,3 +233,28 @@ def test_voice_follows_chat(pair, monkeypatch):
     assert a.post("/chat/text", json=data).json()["reply"] == "Hello!"
     assert len(a.get(f"/chat/history/{cid}").json()) == 4
     assert b.post("/chat/text", json=data).status_code == 404
+
+
+def test_voice_selection(pair, monkeypatch):
+    from app.routers import speech
+
+    a, _ = pair
+    calls = []
+
+    def fake(text, voice, speed):
+        calls.append((text, voice, speed))
+        return b"RIFF"
+
+    monkeypatch.setattr(speech, "synthesize", fake)
+    for data in (
+        {"text": "Hi"},
+        {"text": "Hi", "voice": "af_bella", "speed": 0.95},
+        {"text": "Hi", "voice": "amy"},
+    ):
+        assert a.post("/voice/speak", json=data).status_code == 200
+    assert calls == [("Hi", "af_heart", 1), ("Hi", "af_bella", 0.95), ("Hi", "amy", 1)]
+    assert (
+        a.post("/voice/speak", json={"text": "Hi", "voice": "unknown"}).status_code
+        == 422
+    )
+    assert a.post("/voice/speak", json={"text": "Hi", "speed": 2}).status_code == 422

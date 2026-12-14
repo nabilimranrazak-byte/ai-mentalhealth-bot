@@ -6,11 +6,11 @@ BOBA is a local web companion for students and workers. Switch between Companion
 
 ## Talk to BOBA
 
-On a fresh Windows checkout run **Setup Voice.cmd** once before launching. This installs the speech packages, downloads the [Amy medium voice](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/amy/medium) and caches [Faster Whisper base](https://huggingface.co/Systran/faster-whisper-base). These model files are not included in source control. Restart the server and rebuild the frontend if updating an existing checkout.
+On a fresh Windows checkout or when upgrading from the original Piper version run **Setup Voice.cmd** once before launching. This installs the speech packages, downloads the [Kokoro model and voices](https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.0) (about 354 MB) and the [Amy medium voice](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/amy/medium) and caches [Faster Whisper base](https://huggingface.co/Systran/faster-whisper-base). These model files are not included in source control. Restart the server and rebuild the frontend if updating an existing checkout.
 
 1. Open the local app in Chrome or Edge, sign in, choose an Ollama model and select a conversation mode. Demo answers are still scripted.
-2. Click the microphone beside Send, then **Start talking**. Allow microphone access for the local site.
-3. Speak English. A pause of about 0.9 seconds sends the turn automatically. BOBA transcribes the audio, produces a short reply and speaks it with Piper. Cold startup may take longer. Each turn is limited to about 44 seconds.
+2. Click the microphone beside Send. Preview Heart (default), Bella or Michael and adjust Kokoro speed from 0.85× to 1.15×. Amy uses the original Piper engine. This browser remembers voice and speed across sessions. Preview plays a fixed sample without opening your microphone. Select **Start talking**. Allow microphone access for the local site.
+3. Speak English. A pause of about 0.9 seconds sends the turn automatically. BOBA transcribes the audio, produces a short reply and speaks it with the selected local voice. Cold startup may take longer. Each turn is limited to about 44 seconds.
 4. Once playback starts you can speak over BOBA or press **Interrupt**. Use headphones to reduce feedback. During transcription and thinking, wait for playback before speaking again.
 5. **Mute** disables the microphone track. **End**, Escape or hiding the tab releases it. Voice also stops after 90 seconds waiting in silence.
 

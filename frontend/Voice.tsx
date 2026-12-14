@@ -27,6 +27,23 @@ type Props = {
 };
 
 export default function Voice({ id, mode, model, close, append }: Props) {
+  const voices = {
+    af_heart: "Heart · warm",
+    af_bella: "Bella · bright",
+    am_michael: "Michael · relaxed",
+    amy: "Amy · original Piper",
+  };
+  const [voice, selectVoice] = useState(() => {
+    const v = localStorage.getItem("boba.voice");
+    return v && Object.hasOwn(voices, v) ? v : "af_heart";
+  });
+  const [speed, setSpeed] = useState(() => {
+    const n = Number(localStorage.getItem("boba.speed"));
+    return n >= 0.85 && n <= 1.15 ? n : 1;
+  });
+  const [previewing, previewState] = useState(false);
+  const previewController = useRef<AbortController | null>(null);
+  const sample = useRef<AudioContext | null>(null);
   const [step, display] = useState<Step>("Ready");
   const [problem, error] = useState("");
   const [you, caption] = useState("");
@@ -70,7 +87,53 @@ export default function Voice({ id, mode, model, close, append }: Props) {
     }
     listen();
   }
+  function stopPreview() {
+    previewController.current?.abort();
+    previewController.current = null;
+    if (sample.current) void sample.current.close();
+    sample.current = null;
+    previewState(false);
+  }
+  async function preview() {
+    if (previewing) {
+      stopPreview();
+      return;
+    }
+    const controller = new AbortController();
+    previewController.current = controller;
+    previewState(true);
+    error("");
+    try {
+      const context = new AudioContext();
+      sample.current = context;
+      await context.resume();
+      const response = await request(
+        "/voice/speak",
+        JSON.stringify({
+          voice,
+          speed,
+          text: "Hey, I'm Boba. How was your day? We can talk it through, or just take a minute.",
+        }),
+        controller.signal,
+      );
+      const clip = await context.decodeAudioData(await response.arrayBuffer());
+      if (controller.signal.aborted) return;
+      const player = context.createBufferSource();
+      player.buffer = clip;
+      player.connect(context.destination);
+      player.onended = () => {
+        if (!controller.signal.aborted) stopPreview();
+      };
+      player.start();
+    } catch (e) {
+      if (!controller.signal.aborted) {
+        stopPreview();
+        error((e as Error).message);
+      }
+    }
+  }
   function stop() {
+    stopPreview();
     controller.current.abort();
     if (playback.current) {
       playback.current.onended = null;
@@ -94,7 +157,10 @@ export default function Voice({ id, mode, model, close, append }: Props) {
   useEffect(() => {
     dialog.current?.showModal();
     function hidden() {
-      if (document.hidden && audio.current) stop();
+      if (document.hidden) {
+        stopPreview();
+        if (audio.current) stop();
+      }
     }
     document.addEventListener("visibilitychange", hidden);
     window.addEventListener("pagehide", stop);
@@ -174,7 +240,7 @@ export default function Voice({ id, mode, model, close, append }: Props) {
       say(turn.reply);
       const response = await request(
         "/voice/speak",
-        JSON.stringify({ text: turn.reply }),
+        JSON.stringify({ text: turn.reply, voice, speed }),
         signal,
       );
       const bytes = await response.arrayBuffer();
@@ -252,6 +318,7 @@ export default function Voice({ id, mode, model, close, append }: Props) {
     }
   }
   async function start() {
+    stopPreview();
     error("");
     reset("Starting");
     controller.current = new AbortController();
@@ -262,7 +329,7 @@ export default function Voice({ id, mode, model, close, append }: Props) {
       const context = new AudioContext({ sampleRate: 16000 });
       audio.current = context;
       await context.resume();
-      await request("/voice/ready", "{}", signal);
+      await request("/voice/ready", JSON.stringify({ voice }), signal);
       await context.audioWorklet.addModule("/microphone.js");
       if (signal.aborted) return;
       const input = await navigator.mediaDevices.getUserMedia({
@@ -348,6 +415,49 @@ export default function Voice({ id, mode, model, close, append }: Props) {
           Speak in English and pause to send. I’ll reply aloud and listen again.
           Headphones help prevent echo.
         </p>
+      )}
+      {inactive && (
+        <div className="voicePrefs">
+          <div>
+            <select
+              aria-label="Speaking voice"
+              value={voice}
+              onChange={(e) => {
+                stopPreview();
+                selectVoice(e.target.value);
+                localStorage.setItem("boba.voice", e.target.value);
+              }}
+            >
+              {Object.entries(voices).map(([key, label]) => (
+                <option key={key} value={key}>
+                  {label}
+                </option>
+              ))}
+            </select>
+            <button className="preview" onClick={preview}>
+              {previewing ? "Stop" : "Preview"}
+            </button>
+          </div>
+          {voice !== "amy" && (
+            <label>
+              Speed
+              <input
+                aria-label="Speaking speed"
+                type="range"
+                min="0.85"
+                max="1.15"
+                step="0.05"
+                value={speed}
+                onChange={(e) => {
+                  stopPreview();
+                  setSpeed(Number(e.target.value));
+                  localStorage.setItem("boba.speed", e.target.value);
+                }}
+              />
+              <span>{speed.toFixed(2)}×</span>
+            </label>
+          )}
+        </div>
       )}
       {problem && <p role="alert">{problem}</p>}
       {!inactive && (

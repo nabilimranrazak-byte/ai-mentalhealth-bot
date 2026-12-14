@@ -23,6 +23,32 @@ for ext, expected in {
         raise RuntimeError("Piper model checksum mismatch")
     path.write_bytes(content)
 
+# Keep the original Piper files for the low-latency fallback.
+release = (
+    "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/"
+)
+for name, expected in {
+    "kokoro-v1.0.onnx": "7d5df8ecf7d4b1878015a32686053fd0eebe2bc377234608764cc0ef3636a6c5",
+    "voices-v1.0.bin": "bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d",
+}.items():
+    from hashlib import file_digest
+
+    path = dest / name
+    if path.exists():
+        with path.open("rb") as saved:
+            if file_digest(saved, "sha256").hexdigest() == expected:
+                continue
+    print("Downloading", name, flush=True)
+    tmp = path.with_suffix(path.suffix + ".part")
+    digest = sha256()
+    with urlopen(release + name, timeout=180) as response, tmp.open("wb") as target:
+        while block := response.read(1024 * 1024):
+            digest.update(block)
+            target.write(block)
+    if digest.hexdigest() != expected:
+        raise RuntimeError("Kokoro model checksum mismatch")
+    tmp.replace(path)
+
 try:
     download_model("base", local_files_only=True)
 except OSError:
