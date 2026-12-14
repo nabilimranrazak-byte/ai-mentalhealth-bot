@@ -41,6 +41,7 @@ def _is_crisis_like(text: str) -> bool:
 
 
 class Turn(BaseModel):
+    spoken: bool = False
     message: str = Field(min_length=1, max_length=3000)
     conversation_id: int | None = None
     mode: Literal["Companion", "Study", "Work", "Listen"] = "Companion"
@@ -180,7 +181,13 @@ async def chat_text(data: Turn, db: Session = Depends(get_db), user=Depends(curr
             semantic_match = any(h["semantic"] for h in hits)
             references = list(dict.fromkeys(hit["chat"] for hit in hits))
         reply = await local.respond(
-            data.model, data.mode, prompt, context, preferences_data, hits
+            data.model,
+            data.mode,
+            prompt,
+            context,
+            preferences_data,
+            hits,
+            **({"spoken": True} if data.spoken else {}),
         )
         source = data.model
     if conv is None:

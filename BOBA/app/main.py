@@ -15,6 +15,7 @@ from .db import Base, engine, get_db
 
 from .routers import chatbot as chatbot_router
 from .routers import mood as mood_router
+from .routers import speech
 from .routers import auth as auth_router
 
 
@@ -86,6 +87,7 @@ async def rate_limit(request: Request, call_next):
 # Routers
 # --------------------------------------------------
 app.include_router(auth_router.router)
+app.include_router(speech.router)
 
 app.include_router(chatbot_router.router)
 app.include_router(mood_router.router)

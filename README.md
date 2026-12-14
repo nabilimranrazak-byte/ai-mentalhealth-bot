@@ -4,6 +4,18 @@ BOBA is a local web companion for students and workers. Switch between Companion
 
 ![BOBA chat screen](docs/desktop.png)
 
+## Talk to BOBA
+
+On a fresh Windows checkout run **Setup Voice.cmd** once before launching. This installs the speech packages, downloads the [Amy medium voice](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/amy/medium) and caches [Faster Whisper base](https://huggingface.co/Systran/faster-whisper-base). These model files are not included in source control. Restart the server and rebuild the frontend if updating an existing checkout.
+
+1. Open the local app in Chrome or Edge, sign in, choose an Ollama model and select a conversation mode. Demo answers are still scripted.
+2. Click the microphone beside Send, then **Start talking**. Allow microphone access for the local site.
+3. Speak English. A pause of about 0.9 seconds sends the turn automatically. BOBA transcribes the audio, produces a short reply and speaks it with Piper. Cold startup may take longer. Each turn is limited to about 44 seconds.
+4. Once playback starts you can speak over BOBA or press **Interrupt**. Use headphones to reduce feedback. During transcription and thinking, wait for playback before speaking again.
+5. **Mute** disables the microphone track. **End**, Escape or hiding the tab releases it. Voice also stops after 90 seconds waiting in silence.
+
+Audio is processed in memory on localhost. Transcripts and replies are saved like typed messages, including the same opt-in recall behaviour. Ending a call stops capture and playback. A turn already sent may still be saved. Check transcripts for mistakes. The English voice is not a translation service.
+
 ## Phase 2 · Memory and personality
 
 Open **Memory & style** to choose Balanced, Playful, Calm or Direct and set a nickname. Enable **Remember across chats** and save. Pick an Ollama model, tell BOBA a fictional detail, then open New chat and ask about it. Expand **Earlier chats consulted** to see source conversations. The scripted demo does not use memory.
@@ -53,6 +65,6 @@ The benchmark sends a fictional SQL study prompt to three local models. One run 
 
 ## Scope and privacy
 
-This Phase 2 prototype builds on Nabil Imran's university project. Codex assisted with the React frontend, local inference, session handling and tests. The original FastAPI data models remain. Chat, mood and history routes use cookie sessions instead of accepting a user ID. The old unauthenticated user router, xAI, voice and automatic profile extraction are inactive. Back up any existing database before testing. Start with a fresh SQLite database.
+This Phase 2 prototype builds on Nabil Imran's university project. Codex assisted with the React frontend, local inference, session handling and tests. The original FastAPI data models remain. Chat, mood and history routes use cookie sessions instead of accepting a user ID. The old unauthenticated user router, xAI and automatic profile extraction are inactive. Back up any existing database before testing. Start with a fresh SQLite database.
 
 Chats, moods and profile data are stored locally in BOBA/boba.db without disk encryption. Use fictional data. Keep this prototype on localhost. It is not a medical or emergency service. A phone-sized browser layout is included. Native desktop overlays, cross-device sync and long-term memory are later work.

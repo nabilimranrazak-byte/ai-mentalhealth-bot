@@ -12,3 +12,4 @@ dist/
 *.wav
 *.webm
 .ruff_cache/
+voice_models/

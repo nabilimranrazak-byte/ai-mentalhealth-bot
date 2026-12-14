@@ -2,6 +2,7 @@ import { useEffect, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Brain,
+  Mic,
   PawPrint,
   ArrowUp,
   Plus,
@@ -18,6 +19,7 @@ import {
   RefreshCw,
   ShieldCheck,
 } from "lucide-react";
+import Voice from "./Voice";
 import "./style.css";
 
 const modes = [
@@ -245,6 +247,7 @@ function Preferences({
   );
 }
 function App() {
+  const [voice, talk] = useState(false);
   const [email, enter] = useState(""),
     [ready, setReady] = useState(false),
     [chats, list] = useState<Chat[]>([]),
@@ -345,6 +348,29 @@ function App() {
   }
   return (
     <div className="shell">
+      {voice && (
+        <Voice
+          id={id}
+          mode={modes[mode][0]}
+          model={model}
+          close={() => talk(false)}
+          append={(text, r) => {
+            show((previous) => [
+              ...previous,
+              { role: "user", content: text },
+              {
+                role: "assistant",
+                content: r.reply,
+                source: r.source,
+                references: r.references,
+                semantic_match: r.semantic_match,
+              },
+            ]);
+            choose(r.conversation_id);
+            load().catch((e) => error(String(e)));
+          }}
+        />
+      )}
       {settings && (
         <Preferences
           busy={busy}
@@ -669,6 +695,15 @@ function App() {
                   }}
                   onChange={(e) => write(e.target.value)}
                 />
+                <button
+                  aria-label="Talk to BOBA"
+                  className="talk"
+                  title="Talk to BOBA"
+                  disabled={busy}
+                  onClick={() => talk(true)}
+                >
+                  <Mic size={23} />
+                </button>
                 <button
                   aria-label="Send"
                   disabled={busy || !draft.trim()}

@@ -192,3 +192,44 @@ def test_bad_embeddings():
         with pytest.raises(ValueError):
             semantic.normalize(vector)
     assert semantic.normalize([3, 4] + [0] * 382)[:2] == (0.6, 0.8)
+
+
+def test_speech_requires_session():
+    with TestClient(app) as client:
+        for path in ("ready", "transcribe", "speak"):
+            assert client.post("/voice/" + path, json={"text": "Hi"}).status_code == 401
+
+
+def test_audio_bounds(pair, monkeypatch):
+    from app.routers import speech
+
+    a, _ = pair
+    headers = {"Content-Type": "application/octet-stream"}
+    path = "/voice/transcribe"
+    assert a.post(path, json={}).status_code == 415
+    assert a.post(path, headers=headers, content=bytes(3201)).status_code == 422
+    assert (
+        a.post(path, headers=headers, content=bytes(speech.MAX_BYTES + 2)).status_code
+        == 413
+    )
+    monkeypatch.setattr(speech, "recognize", lambda raw: "hello")
+    assert a.post(path, headers=headers, content=bytes(6400)).json() == {
+        "text": "hello"
+    }
+    assert a.get("/chat/history").json() == []
+
+
+def test_voice_follows_chat(pair, monkeypatch):
+    a, b = pair
+
+    async def model(*args, spoken=False):
+        assert spoken
+        return "Hello!"
+
+    monkeypatch.setattr(local, "respond", model)
+    data = {"spoken": True, "message": "Hi", "model": "fake"}
+    cid = a.post("/chat/text", json=data).json()["conversation_id"]
+    data.update(conversation_id=cid, message="Next")
+    assert a.post("/chat/text", json=data).json()["reply"] == "Hello!"
+    assert len(a.get(f"/chat/history/{cid}").json()) == 4
+    assert b.post("/chat/text", json=data).status_code == 404

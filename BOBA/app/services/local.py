@@ -79,7 +79,7 @@ async def available():
         return []
 
 
-async def respond(model, mode, prompt, history, prefs, hits):
+async def respond(model, mode, prompt, history, prefs, hits, spoken=False):
     if model == "demo":
         return DEMO[mode]
     if model not in await available():
@@ -87,6 +87,10 @@ async def respond(model, mode, prompt, history, prefs, hits):
             503, "Start Ollama or choose Scripted demo, then try again."
         )
     messages = build_messages(mode, prompt, history, prefs, hits)
+    if spoken:
+        messages[0]["content"] += (
+            "\nThis is a live English voice conversation. Respond in one or two short spoken sentences. Use contractions and plain words. No markdown, stage directions or emoji. Give a specific answer or example first. If asked for an idea, suggest one concrete idea. Do not answer a question with a question. Avoid repeating their words or giving generic praise."
+        )
     try:
         async with httpx.AsyncClient(trust_env=False, timeout=180) as client:
             r = await client.post(
@@ -97,7 +101,7 @@ async def respond(model, mode, prompt, history, prefs, hits):
                     stream=False,
                     options={
                         "num_ctx": 4096,
-                        "num_predict": 320,
+                        "num_predict": 120 if spoken else 320,
                         "temperature": 0.2 if hits else 0.55,
                     },
                 ),
