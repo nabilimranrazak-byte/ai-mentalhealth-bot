@@ -142,3 +142,13 @@ class LoginSession(Base):
     digest: Mapped[str] = mapped_column(String(64), primary_key=True)
     user_id_fk: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     expires: Mapped[int] = mapped_column(Integer)
+
+
+class CompanionSettings(Base):
+    __tablename__ = "companion_settings"
+    user_id_fk: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    recall: Mapped[bool] = mapped_column(default=False)
+    nickname: Mapped[str] = mapped_column(String(40),default="")
+    tone: Mapped[str] = mapped_column(String(20),default="Balanced")
+    notes: Mapped[str] = mapped_column(Text,default="")
+

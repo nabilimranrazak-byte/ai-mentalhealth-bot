@@ -3,7 +3,8 @@ from pydantic import BaseModel, Field
 from typing import Literal
 from sqlalchemy.orm import Session
 from ..db import get_db
-from ..models import Conversation, Message
+from ..models import Conversation, Message, CompanionSettings
+from ..services.recall import retrieve
 from ..services import local
 from .auth import current
 
@@ -61,7 +62,11 @@ async def models():
 @router.get("/history")
 def history(db: Session = Depends(get_db), user=Depends(current)):
     return [
-        {"id": c.id, "title": (c.meta or {}).get("title", "Conversation")}
+        {
+            "id": c.id,
+            "excluded": bool((c.meta or {}).get("excluded")),
+            "title": (c.meta or {}).get("title", "Conversation"),
+        }
         for c in db.query(Conversation)
         .filter_by(user_id_fk=user.id)
         .order_by(Conversation.id.desc())
@@ -72,7 +77,12 @@ def history(db: Session = Depends(get_db), user=Depends(current)):
 @router.get("/history/{cid}")
 def messages(cid: int, db: Session = Depends(get_db), user=Depends(current)):
     return [
-        dict(role=m.role, content=m.content, source=(m.annotations or {}).get("source"))
+        dict(
+            role=m.role,
+            content=m.content,
+            source=(m.annotations or {}).get("source"),
+            references=(m.annotations or {}).get("references", []),
+        )
         for m in sorted(owned(db, user, cid).messages, key=lambda x: x.id)
     ]
 
@@ -82,6 +92,50 @@ def remove(cid: int, db: Session = Depends(get_db), user=Depends(current)):
     db.delete(owned(db, user, cid))
     db.commit()
     return {"ok": True}
+
+
+class Preferences(BaseModel):
+    recall: bool = False
+    tone: Literal["Balanced", "Playful", "Calm", "Direct"] = "Balanced"
+    nickname: str = Field(default="", max_length=40)
+    notes: str = Field(default="", max_length=600)
+
+
+def preferences(db, user):
+    saved = db.get(CompanionSettings, user.id)
+    return (
+        Preferences.model_validate(saved, from_attributes=True)
+        if saved
+        else Preferences()
+    )
+
+
+@router.get("/preferences")
+def get_preferences(db: Session = Depends(get_db), user=Depends(current)):
+    return preferences(db, user)
+
+
+@router.put("/preferences")
+def update_preferences(
+    data: Preferences, db: Session = Depends(get_db), user=Depends(current)
+):
+    db.merge(CompanionSettings(user_id_fk=user.id, **data.model_dump()))
+    db.commit()
+    return data
+
+
+class Visibility(BaseModel):
+    excluded: bool
+
+
+@router.put("/history/{cid}/privacy")
+def visibility(
+    cid: int, data: Visibility, db: Session = Depends(get_db), user=Depends(current)
+):
+    row = owned(db, user, cid)
+    row.meta = {**(row.meta or {}), "excluded": data.excluded}
+    db.commit()
+    return data
 
 
 @router.post("/text")
@@ -104,11 +158,22 @@ async def chat_text(data: Turn, db: Session = Depends(get_db), user=Depends(curr
         .limit(8)
         .all()[::-1]
     )
-    if _is_crisis_like(prompt):
+    preferences_data = preferences(db, user)
+    references = []
+    private = _is_crisis_like(prompt)
+    if private:
         reply = "I’m sorry this is so hard. If you might act on these thoughts or are in immediate danger, contact local emergency services now. Please reach out to someone you trust to stay with you. I can’t provide emergency care."
         source = "Support message"
     else:
-        reply = await local.respond(data.model, data.mode, prompt, context)
+        hits = []
+        if conv and (conv.meta or {}).get("excluded"):
+            preferences_data.recall = False
+        if preferences_data.recall and data.model != "demo":
+            hits = retrieve(db, uid, data.conversation_id, prompt)
+            references = list(dict.fromkeys(hit["chat"] for hit in hits))
+        reply = await local.respond(
+            data.model, data.mode, prompt, context, preferences_data, hits
+        )
         source = data.model
     if conv is None:
         conv = Conversation(user_id_fk=uid, meta={"title": prompt[:54]})
@@ -116,14 +181,25 @@ async def chat_text(data: Turn, db: Session = Depends(get_db), user=Depends(curr
         db.flush()
     db.add_all(
         [
-            Message(conversation_id=conv.id, role="user", content=prompt),
+            Message(
+                conversation_id=conv.id,
+                role="user",
+                content=prompt,
+                annotations={"private": private},
+            ),
             Message(
                 conversation_id=conv.id,
                 role="assistant",
                 content=reply,
-                annotations={"source": source, "mode": data.mode},
+                annotations={
+                    "references": references,
+                    "source": source,
+                    "mode": data.mode,
+                },
             ),
         ]
     )
     db.commit()
-    return dict(reply=reply, source=source, conversation_id=conv.id)
+    return dict(
+        references=references, reply=reply, source=source, conversation_id=conv.id
+    )

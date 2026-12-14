@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
+  Brain,
   PawPrint,
   ArrowUp,
   Plus,
@@ -25,8 +26,13 @@ const modes = [
   ["Work", BriefcaseBusiness, "Plan a task", "What are you working on?"],
   ["Listen", Headphones, "Talk it out", "I’m all ears."],
 ] as const;
-type Entry = { role: string; content: string; source?: string };
-type Chat = { id: number; title: string };
+type Entry = {
+  references?: number[];
+  role: string;
+  content: string;
+  source?: string;
+};
+type Chat = { excluded: boolean; id: number; title: string };
 async function api(
   path: string,
   body?: object,
@@ -138,6 +144,105 @@ function Login({ enter }: { enter: (email: string) => void }) {
     </main>
   );
 }
+
+type Prefs = { recall: boolean; nickname: string; notes: string; tone: string };
+function Preferences({
+  initial,
+  close,
+  save,
+  busy,
+}: {
+  initial: Prefs;
+  close: () => void;
+  save: (p: Prefs) => Promise<void>;
+  busy: boolean;
+}) {
+  const [p, set] = useState(initial),
+    [err, error] = useState("");
+  return (
+    <div className="veil">
+      <form
+        className="preferences"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Memory and personality"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          try {
+            await save(p);
+          } catch (e) {
+            error(String(e));
+          }
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") close();
+        }}
+      >
+        <button
+          type="button"
+          className="float-right"
+          aria-label="Close"
+          onClick={close}
+        >
+          <X />
+        </button>
+        <h2>Make BOBA yours</h2>
+        <label>
+          What should I call you?
+          <input
+            autoFocus
+            maxLength={40}
+            placeholder="Nickname (optional)"
+            value={p.nickname}
+            onChange={(e) => set({ ...p, nickname: e.target.value })}
+          />
+        </label>
+        <label>
+          Conversation style
+          <select
+            value={p.tone}
+            onChange={(e) => set({ ...p, tone: e.target.value })}
+          >
+            {["Balanced", "Playful", "Calm", "Direct"].map((t) => (
+              <option key={t}>{t}</option>
+            ))}
+          </select>
+        </label>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={p.recall}
+            onChange={(e) => set({ ...p, recall: e.target.checked })}
+          />
+          Remember across chats
+        </label>
+        <p>
+          Let local AI look up relevant messages from your other chats and use
+          your saved notes. Mood check-ins stay separate. You can exclude a chat
+          from its menu.
+        </p>
+        <label>
+          Saved notes
+          <textarea
+            rows={3}
+            maxLength={600}
+            placeholder="I’m learning Python. Examples about cats help me learn."
+            value={p.notes}
+            onChange={(e) => set({ ...p, notes: e.target.value })}
+          />
+        </label>
+        <p>
+          Clear this box and save to erase notes. Turning memory off pauses
+          recall. It keeps notes and chat history on this computer.
+        </p>
+        {err && <small role="alert">{err}</small>}
+        <button disabled={busy} className="primary">
+          Save preferences
+        </button>
+      </form>
+    </div>
+  );
+}
 function App() {
   const [email, enter] = useState(""),
     [ready, setReady] = useState(false),
@@ -153,6 +258,14 @@ function App() {
     [open, toggle] = useState(false),
     [moods, log] = useState<{ mood: string; day: string }[]>([]),
     [journal, view] = useState(false);
+  const [prefs, setPrefs] = useState<Prefs>({
+    recall: false,
+    tone: "Balanced",
+    notes: "",
+    nickname: "",
+  });
+  const [settings, configure] = useState(false);
+  const excluded = chats.find((c) => c.id === id)?.excluded;
   const bottom = useRef<HTMLDivElement>(null);
   async function refresh() {
     const m = await api("/chat/models");
@@ -170,9 +283,12 @@ function App() {
   }, []);
   useEffect(() => {
     if (email)
-      Promise.all([load(), refresh(), api("/mood/recent").then(log)]).catch(
-        (e) => error(String(e)),
-      );
+      Promise.all([
+        api("/chat/preferences").then(setPrefs),
+        load(),
+        refresh(),
+        api("/mood/recent").then(log),
+      ]).catch((e) => error(String(e)));
   }, [email]);
   useEffect(() => {
     bottom.current?.scrollIntoView();
@@ -209,7 +325,12 @@ function App() {
       show([
         ...entries,
         { role: "user", content: draft },
-        { role: "assistant", content: r.reply, source: r.source },
+        {
+          role: "assistant",
+          content: r.reply,
+          source: r.source,
+          references: r.references,
+        },
       ]);
       choose(r.conversation_id);
       write("");
@@ -222,6 +343,22 @@ function App() {
   }
   return (
     <div className="shell">
+      {settings && (
+        <Preferences
+          busy={busy}
+          initial={prefs}
+          close={() => configure(false)}
+          save={async (p) => {
+            wait(true);
+            try {
+              setPrefs(await api("/chat/preferences", p, "PUT"));
+              configure(false);
+            } finally {
+              wait(false);
+            }
+          }}
+        />
+      )}
       {open && (
         <button
           className="shade"
@@ -249,6 +386,17 @@ function App() {
         >
           <Heart size={18} />
           Mood journal
+        </button>
+        <button
+          className="journal preferencesLink"
+          disabled={busy}
+          onClick={() => {
+            toggle(false);
+            configure(true);
+          }}
+        >
+          <Brain size={18} />
+          Memory & style
         </button>
         <h4>Conversations</h4>
         <nav>
@@ -289,6 +437,20 @@ function App() {
           <span className="status">
             {model === "demo" ? "Scripted demo" : "Local AI"}
           </span>
+          <button
+            className="memoryStatus"
+            disabled={busy}
+            onClick={() => configure(true)}
+          >
+            <Brain size={16} />
+            {model === "demo"
+              ? "Style"
+              : excluded
+                ? "Excluded"
+                : prefs.recall
+                  ? "Memory on"
+                  : "Memory off"}
+          </button>
           <select
             aria-label="Model"
             value={model}
@@ -370,26 +532,59 @@ function App() {
                           : "/boba_idle.png"
                     }
                   />
-                  <h1>Hey, I’m BOBA.</h1>
+                  <h1>
+                    {prefs.nickname.trim()
+                      ? "Hey, " + prefs.nickname.trim() + "."
+                      : "Hey, I’m BOBA."}
+                  </h1>
                   <p>What shall we do together?</p>
                 </div>
               ) : (
                 <div className="messages">
                   {id && (
-                    <button
-                      className="delete"
-                      aria-label="Delete conversation"
-                      disabled={busy}
-                      onClick={async () => {
-                        if (confirm("Delete this chat permanently?")) {
-                          await api("/chat/history/" + id, undefined, "DELETE");
-                          await change(null);
-                          await load();
-                        }
-                      }}
-                    >
-                      <Trash2 size={16} /> Delete chat
-                    </button>
+                    <div className="flex flex-wrap gap-2 justify-end">
+                      <button
+                        className="privacy"
+                        disabled={busy}
+                        onClick={async () => {
+                          wait(true);
+                          try {
+                            await api(
+                              "/chat/history/" + id + "/privacy",
+                              { excluded: !excluded },
+                              "PUT",
+                            );
+                            await load();
+                          } catch (e) {
+                            error(String(e));
+                          } finally {
+                            wait(false);
+                          }
+                        }}
+                      >
+                        {excluded
+                          ? "Allow cross-chat recall"
+                          : "Exclude from recall"}
+                      </button>
+                      <button
+                        className="delete"
+                        aria-label="Delete conversation"
+                        disabled={busy}
+                        onClick={async () => {
+                          if (confirm("Delete this chat permanently?")) {
+                            await api(
+                              "/chat/history/" + id,
+                              undefined,
+                              "DELETE",
+                            );
+                            await change(null);
+                            await load();
+                          }
+                        }}
+                      >
+                        <Trash2 size={16} /> Delete chat
+                      </button>
+                    </div>
                   )}
                   {entries.map((m, i) => (
                     <article key={i} className={m.role}>
@@ -397,6 +592,29 @@ function App() {
                       <div>
                         {m.content}
                         {m.source && <footer>BOBA · {m.source}</footer>}
+                        {m.references?.some((cid) =>
+                          chats.some((c) => c.id === cid && !c.excluded),
+                        ) && (
+                          <details>
+                            <summary>Earlier chats consulted</summary>
+                            {m.references.map((cid) => {
+                              const c = chats.find(
+                                (c) => c.id === cid && !c.excluded,
+                              );
+                              return (
+                                c && (
+                                  <button
+                                    key={cid}
+                                    disabled={busy}
+                                    onClick={() => change(cid)}
+                                  >
+                                    {c.title}
+                                  </button>
+                                )
+                              );
+                            })}
+                          </details>
+                        )}
                       </div>
                     </article>
                   ))}

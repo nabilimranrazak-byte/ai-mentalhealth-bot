@@ -11,7 +11,9 @@ from app.services import local
 
 
 @pytest.fixture
-def pair():
+def pair(monkeypatch):
+    # Exercise many independent chat requests in one test process.
+    monkeypatch.setattr("app.main.RATE_MAX_REQS", 100)
     with TestClient(app) as a, TestClient(app) as b:
         from uuid import uuid4
 
@@ -76,3 +78,59 @@ def test_offline(pair, monkeypatch):
     )
     assert a.get("/chat/history").json() == []
     assert a.post("/chat/text", json={"message": " "}).status_code == 422
+
+
+def test_cross_chat(pair, monkeypatch):
+    a, b = pair
+
+    def ask(client, msg):
+        res = client.post("/chat/text", json={"message": msg, "model": "fake"})
+        assert res.status_code == 200
+        return res.json()
+
+    seen = []
+
+    async def model(model, mode, prompt, history, prefs, hits):
+        seen.append(local.build_messages(mode, prompt, history, prefs, hits))
+        return "Assistant only: penguin"
+
+    monkeypatch.setattr(local, "respond", model)
+    cid = ask(a, "My cat is named Saffron.")["conversation_id"]
+    assert ask(a, "What's my cat's name?")["references"] == []
+    prefs = dict(recall=True, nickname="Sam", tone="Direct", notes="I study UX.")
+    assert a.put("/chat/preferences", json=prefs).json() == prefs
+    assert b.get("/chat/preferences").json()["notes"] == ""
+    b.put("/chat/preferences", json={"recall": True})
+    assert ask(b, "What is my cat's name?")["references"] == []
+    assert ask(a, "What is my cat's name?")["references"] == [cid]
+    assert all(s in str(seen[-1]) for s in ("Saffron", "Sam", "UX", "Get to the point"))
+    assert ask(a, "Siapa nama kucing saya?")["references"] == [cid]
+    assert ask(a, "Do I own a penguin?")["references"] == []
+    assert ask(a, "What is my name?")["references"] == []
+    path = f"/chat/history/{cid}"
+    assert b.put(path + "/privacy", json={"excluded": True}).status_code == 404
+    a.put(path + "/privacy", json={"excluded": True})
+    assert ask(a, "What is my cat's name?")["references"] == []
+    a.put(path + "/privacy", json={"excluded": False})
+    assert a.delete(path).status_code == 200
+    assert ask(a, "What is my cat's name?")["references"] == []
+    a.put("/chat/preferences", json={**prefs, "recall": False})
+    ask(a, "Hello")
+    assert "UX" not in str(seen[-1])
+
+
+def test_resume(pair, monkeypatch):
+    a, _ = pair
+
+    async def model(*args):
+        return "done"
+
+    monkeypatch.setattr(local, "respond", model)
+    a.put("/chat/preferences", json={"recall": True})
+    first = a.post("/chat/text", json={"message": "I am studying SQL."}).json()
+    data = {"message": "Where did we leave off?", "model": "fake"}
+    assert a.post("/chat/text", json=data).json()["references"] == [
+        first["conversation_id"]
+    ]
+    data["conversation_id"] = first["conversation_id"]
+    assert a.post("/chat/text", json=data).json()["references"] == []

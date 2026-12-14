@@ -449,3 +449,96 @@ article footer {
     display: none;
   }
 }
+.veil {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  background: #30231d66;
+  display: flex;
+  padding: 12px;
+}
+.preferences {
+  background: #fffdf9;
+  border-radius: 24px;
+  width: min(100%, 480px);
+  padding: 26px;
+  overflow: auto;
+  max-height: 95dvh;
+}
+.preferences h2 {
+  font-size: 30px;
+}
+.preferences p {
+  font-size: 13px;
+}
+.preferences select,
+.preferences textarea {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  font-size: 15px;
+  font-weight: 400;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px;
+}
+.preferences textarea {
+  background: white;
+  outline-color: #ad4729;
+}
+.preferences label {
+  margin-top: 16px;
+}
+.check,
+.memoryStatus {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.check input {
+  margin: 0;
+  width: 18px;
+  height: 18px;
+  accent-color: #ad4729;
+}
+.preferencesLink {
+  margin-top: -24px;
+}
+.memoryStatus,
+.privacy,
+details {
+  font-size: 13px;
+  color: #80523b;
+}
+details {
+  margin-top: 8px;
+  white-space: normal;
+}
+summary {
+  cursor: pointer;
+}
+details button {
+  display: block;
+  text-align: left;
+  text-decoration: underline;
+  margin: 6px 0;
+}
+.welcome h1 {
+  overflow-wrap: anywhere;
+  max-width: 85vw;
+}
+@media (max-width: 600px) {
+  header .status {
+    display: none;
+  }
+  .memoryStatus {
+    margin-right: auto;
+    font-size: 12px;
+  }
+  header select {
+    max-width: 36vw;
+  }
+  .preferences {
+    padding: 20px;
+  }
+}

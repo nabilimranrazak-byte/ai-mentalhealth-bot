@@ -4,6 +4,16 @@ BOBA is a local web companion for students and workers. Switch between Companion
 
 ![BOBA chat screen](docs/desktop.png)
 
+## Phase 2 · Memory and personality
+
+Open **Memory & style** to choose Balanced, Playful, Calm or Direct and set a nickname. Enable **Remember across chats** and save. Pick an Ollama model, tell BOBA a fictional detail, then open New chat and ask about it. Expand **Earlier chats consulted** to see source conversations. The scripted demo does not use memory.
+
+Recall ranks up to three short excerpts from your last 500 user messages in other chats by keyword overlap, simple English/Malay aliases and recency. It can miss paraphrases and older details. Try “Where did we leave off?” to resume the latest eligible topic. Use saved notes for lasting preferences. Notes are sent to local AI with every memory-enabled turn. Never store secrets.
+
+Use **Exclude from recall** in an existing chat to keep it out of other chats and prevent it from using saved notes or prior chats. The open chat still uses its own recent context. Turning recall off preserves notes and chat history. Clear notes and save to erase them. Removing a chat cannot erase information already repeated elsewhere. Your nickname and tone apply independently. Mood entries are never searched.
+
+Restart the app after updating. Build the frontend again if using an existing checkout. A new settings table is created on startup alongside existing data.
+
 ## Run on Windows
 
 Install Python 3.11 and Node.js 22 with npm. Double-click **Start BOBA.cmd**. First launch installs dependencies and builds the UI. Keep the terminal open while using [BOBA](http://127.0.0.1:8000). Press Ctrl+C to stop. If installation is interrupted, use the commands below.
@@ -41,6 +51,6 @@ The benchmark sends a fictional SQL study prompt to three local models. One run 
 
 ## Scope and privacy
 
-This Phase 1 prototype builds on Nabil Imran's university project. Codex assisted with the React frontend, local inference, session handling and tests. The original FastAPI data models remain. Chat, mood and history routes use cookie sessions instead of accepting a user ID. The old unauthenticated user router, xAI, voice and automatic profile extraction are inactive. Back up any existing database before testing. Start with a fresh SQLite database.
+This Phase 2 prototype builds on Nabil Imran's university project. Codex assisted with the React frontend, local inference, session handling and tests. The original FastAPI data models remain. Chat, mood and history routes use cookie sessions instead of accepting a user ID. The old unauthenticated user router, xAI, voice and automatic profile extraction are inactive. Back up any existing database before testing. Start with a fresh SQLite database.
 
 Chats, moods and profile data are stored locally in BOBA/boba.db without disk encryption. Use fictional data. Keep this prototype on localhost. It is not a medical or emergency service. A phone-sized browser layout is included. Native desktop overlays, cross-device sync and long-term memory are later work.
