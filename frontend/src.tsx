@@ -28,6 +28,7 @@ const modes = [
 ] as const;
 type Entry = {
   references?: number[];
+  semantic_match?: boolean;
   role: string;
   content: string;
   source?: string;
@@ -217,9 +218,9 @@ function Preferences({
           Remember across chats
         </label>
         <p>
-          Let local AI look up relevant messages from your other chats and use
-          your saved notes. Mood check-ins stay separate. You can exclude a chat
-          from its menu.
+          Search earlier chats by meaning with local All-MiniLM, or by keyword
+          if unavailable. BOBA can also use your saved notes. Mood check-ins
+          stay separate. You can exclude a chat from its menu.
         </p>
         <label>
           Saved notes
@@ -330,6 +331,7 @@ function App() {
           content: r.reply,
           source: r.source,
           references: r.references,
+          semantic_match: r.semantic_match,
         },
       ]);
       choose(r.conversation_id);
@@ -596,7 +598,10 @@ function App() {
                           chats.some((c) => c.id === cid && !c.excluded),
                         ) && (
                           <details>
-                            <summary>Earlier chats consulted</summary>
+                            <summary>
+                              Earlier chats consulted
+                              {m.semantic_match ? " · Matched by meaning" : ""}
+                            </summary>
                             {m.references.map((cid) => {
                               const c = chats.find(
                                 (c) => c.id === cid && !c.excluded,

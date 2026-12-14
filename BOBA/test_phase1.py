@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 temp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
 os.environ["DATABASE_URL"] = "sqlite:///" + (Path(temp.name) / "test.db").as_posix()
 from app.main import app
-from app.services import local
+from app.services import local, semantic
 
 
 @pytest.fixture
@@ -83,6 +83,11 @@ def test_offline(pair, monkeypatch):
 def test_cross_chat(pair, monkeypatch):
     a, b = pair
 
+    async def unavailable(*args):
+        raise TimeoutError()
+
+    monkeypatch.setattr(semantic, "embed", unavailable)
+
     def ask(client, msg):
         res = client.post("/chat/text", json={"message": msg, "model": "fake"})
         assert res.status_code == 200
@@ -134,3 +139,56 @@ def test_resume(pair, monkeypatch):
     ]
     data["conversation_id"] = first["conversation_id"]
     assert a.post("/chat/text", json=data).json()["references"] == []
+
+
+def test_semantic_memory(pair, monkeypatch):
+    a, b = pair
+    calls = []
+
+    async def embed(client, texts):
+        calls.append(texts)
+        return [
+            (1.0, 0.0)
+            if any(word in t for word in ["bicycle", "campus"])
+            else (0.0, 1.0)
+            for t in texts
+        ]
+
+    async def model(*args):
+        return "ok"
+
+    monkeypatch.setattr(local, "respond", model)
+    monkeypatch.setattr(semantic, "embed", embed)
+
+    def ask(c, msg):
+        return c.post("/chat/text", json={"message": msg, "model": "fake"}).json()
+
+    old = "I commute to university by bicycle every day."
+    question = "How do I travel to campus?"
+    cid = ask(a, old)["conversation_id"]
+    ask(a, "My password is bicycle.")
+    ask(a, "I enjoy pottery.")
+    assert not ask(a, question)["references"] and not calls
+    for c in pair:
+        c.put("/chat/preferences", json={"recall": True})
+    assert not ask(b, question)["references"] and not calls
+    r = ask(a, question)
+    assert r["references"] == [cid] and r["semantic_match"]
+    assert a.get("/chat/history/" + str(r["conversation_id"])).json()[-1][
+        "semantic_match"
+    ]
+    assert not any("password" in s for group in calls for s in group)
+    assert ask(a, question)["semantic_match"]
+    assert sum(group.count(old) for group in calls) == 1
+    a.put(f"/chat/history/{cid}/privacy", json={"excluded": True})
+    assert not ask(a, question)["references"]
+    assert sum(group.count(old) for group in calls) == 1
+    a.put("/chat/preferences", json={"recall": False})
+    assert not semantic._cache
+
+
+def test_bad_embeddings():
+    for vector in [[], [0] * 384, [float("nan")] * 384]:
+        with pytest.raises(ValueError):
+            semantic.normalize(vector)
+    assert semantic.normalize([3, 4] + [0] * 382)[:2] == (0.6, 0.8)

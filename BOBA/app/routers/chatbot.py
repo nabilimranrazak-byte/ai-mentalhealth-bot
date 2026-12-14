@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..models import Conversation, Message, CompanionSettings
 from ..services.recall import retrieve
-from ..services import local
+from ..services import local, semantic
 from .auth import current
 
 router = APIRouter(prefix="/chat")
@@ -82,6 +82,7 @@ def messages(cid: int, db: Session = Depends(get_db), user=Depends(current)):
             content=m.content,
             source=(m.annotations or {}).get("source"),
             references=(m.annotations or {}).get("references", []),
+            semantic_match=(m.annotations or {}).get("semantic_match", False),
         )
         for m in sorted(owned(db, user, cid).messages, key=lambda x: x.id)
     ]
@@ -90,6 +91,7 @@ def messages(cid: int, db: Session = Depends(get_db), user=Depends(current)):
 @router.delete("/history/{cid}")
 def remove(cid: int, db: Session = Depends(get_db), user=Depends(current)):
     db.delete(owned(db, user, cid))
+    semantic.purge(user.id)
     db.commit()
     return {"ok": True}
 
@@ -119,6 +121,8 @@ def get_preferences(db: Session = Depends(get_db), user=Depends(current)):
 def update_preferences(
     data: Preferences, db: Session = Depends(get_db), user=Depends(current)
 ):
+    if not data.recall:
+        semantic.purge(user.id)
     db.merge(CompanionSettings(user_id_fk=user.id, **data.model_dump()))
     db.commit()
     return data
@@ -133,6 +137,8 @@ def visibility(
     cid: int, data: Visibility, db: Session = Depends(get_db), user=Depends(current)
 ):
     row = owned(db, user, cid)
+    if data.excluded:
+        semantic.purge(user.id)
     row.meta = {**(row.meta or {}), "excluded": data.excluded}
     db.commit()
     return data
@@ -160,6 +166,7 @@ async def chat_text(data: Turn, db: Session = Depends(get_db), user=Depends(curr
     )
     preferences_data = preferences(db, user)
     references = []
+    semantic_match = False
     private = _is_crisis_like(prompt)
     if private:
         reply = "I’m sorry this is so hard. If you might act on these thoughts or are in immediate danger, contact local emergency services now. Please reach out to someone you trust to stay with you. I can’t provide emergency care."
@@ -169,7 +176,8 @@ async def chat_text(data: Turn, db: Session = Depends(get_db), user=Depends(curr
         if conv and (conv.meta or {}).get("excluded"):
             preferences_data.recall = False
         if preferences_data.recall and data.model != "demo":
-            hits = retrieve(db, uid, data.conversation_id, prompt)
+            hits = await retrieve(db, uid, data.conversation_id, prompt)
+            semantic_match = any(h["semantic"] for h in hits)
             references = list(dict.fromkeys(hit["chat"] for hit in hits))
         reply = await local.respond(
             data.model, data.mode, prompt, context, preferences_data, hits
@@ -193,6 +201,7 @@ async def chat_text(data: Turn, db: Session = Depends(get_db), user=Depends(curr
                 content=reply,
                 annotations={
                     "references": references,
+                    "semantic_match": semantic_match,
                     "source": source,
                     "mode": data.mode,
                 },
@@ -201,5 +210,9 @@ async def chat_text(data: Turn, db: Session = Depends(get_db), user=Depends(curr
     )
     db.commit()
     return dict(
-        references=references, reply=reply, source=source, conversation_id=conv.id
+        semantic_match=semantic_match,
+        references=references,
+        reply=reply,
+        source=source,
+        conversation_id=conv.id,
     )

@@ -3,6 +3,7 @@
 import re
 from collections import Counter
 from ..models import Conversation, Message
+from . import semantic
 
 GROUPS = [
     "name named call nama panggil",
@@ -35,7 +36,7 @@ def terms(value):
     return {ALIASES.get(w, w) for w in words if len(w) > 1 and w not in STOP}
 
 
-def retrieve(db, uid, cid, prompt):
+async def retrieve(db, uid, cid, prompt):
     query = terms(prompt)
     if re.search(r"my name|call me|nama saya", prompt, re.I):
         query = {"name"}
@@ -82,6 +83,13 @@ def retrieve(db, uid, cid, prompt):
         pool.append((msg, text, words))
     if not pool:
         return []
+    similarities = {}
+    if not (resume or recap or query == {"name"} or SECRET.search(prompt)):
+        similarities = await semantic.scores(
+            uid, prompt, [(msg.id, text) for msg, text, _ in pool]
+        )
+    best = max(similarities.values(), default=0)
+    cutoff = max(semantic.MIN_SIMILARITY, best - 0.09)
     counts = Counter(w for _, _, words in pool for w in words)
     ranked = []
     for msg, text, words in pool:
@@ -92,17 +100,27 @@ def retrieve(db, uid, cid, prompt):
         elif resume:
             if msg.conversation_id != pool[0][0].conversation_id:
                 continue
-        elif not common:
+        elif not common and similarities.get(msg.id, 0) < cutoff:
             continue
         score = sum(1 / counts[w] ** 0.5 for w in common)
-        ranked.append((score, msg, text))
+        similarity = similarities.get(msg.id, 0)
+        if (
+            similarities
+            and similarity < 0.18
+            and len(common) == 1
+            and not common.intersection(ALIASES.values())
+        ):
+            continue
+        score = similarity + min(score, 2) * 0.25
+        ranked.append((score, msg, text, similarity >= cutoff))
     ranked.sort(key=lambda x: x[0], reverse=True)
     hits = []
-    for _, msg, text in ranked:
+    for _, msg, text, by_meaning in ranked:
         if any(h["text"] == text for h in hits):
             continue
         hits.append(
             dict(
+                semantic=by_meaning,
                 chat=msg.conversation_id,
                 date=msg.created_at.date().isoformat(),
                 text=text,
