@@ -8,7 +8,9 @@ if not exist "frontend\dist\index.html" (
  call npm --prefix frontend ci || goto fail
  call npm --prefix frontend run build || goto fail
 )
-start "" ".venv\Scripts\pythonw.exe" "BOBA\desktop.py"
+set "BOBA_MODE="
+if /i "%~1"=="--pet" set "BOBA_MODE=--pet"
+start "" ".venv\Scripts\pythonw.exe" "BOBA\desktop.py" %BOBA_MODE%
 exit /b
 :fail
 echo BOBA Desktop setup failed.

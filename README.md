@@ -53,11 +53,17 @@ Restart the app after updating. Build the frontend again if using an existing ch
 With Python 3.11, Node.js 22, npm and the Microsoft Edge WebView2 Runtime installed, double-click **Start BOBA Desktop.cmd**. The launcher sets up the local environment and builds the interface on first use. It opens a Windows application using pywebview and WebView2. No external browser tab is needed. This source build still needs the project folder and its dependencies.
 
 * Sign in with your existing local profile. The desktop launcher uses the same backend database as the browser launcher in this checkout. Sign-in cookies, timers and check-in preferences are separate in the local `.desktop-profile` folder. Keep that folder private.
-* A separate animated tabby appears in the lower right. Drag the cat to move it, click to pet it or double-click to open chat. Empty pixels let clicks through. Right-click BOBA or the tray icon to hide or show the pet. Closing chat leaves the cat on screen.
+* A separate animated tabby appears in the lower right. Drag the cat to move it, click to pet it or double-click to open Quick chat. Empty pixels let clicks through. Right-click BOBA or the tray icon to hide or show the pet. Closing chat leaves the cat on screen.
 * BOBA blinks, watches the pointer, twitches its ears, waves and naps after 90 seconds without pet interaction. Pointer positions are used locally to draw the eyes. The pet uses vector paths rendered with aggdraw and Pillow, installed by the launcher. The chat and tray icons still use the original artwork.
 * Select **Desk buddy → Pin on top** for a compact window. Drag its title bar to move it. **Expand** restores the previous window size.
 * Closing the Windows window hides BOBA. Double-click the cat in the notification area to reopen it. Right-click the icon and select **Quit BOBA** to stop the window and local server. In-app check-ins stay inside BOBA while hidden.
 * The desktop server listens on 127.0.0.1 port 8765. If the port is busy, check the tray for an existing instance. For diagnostic output run `.venv\Scripts\python BOBA\desktop.py` from the project root.
+
+#### Quick chat without the main window
+
+Run **Start BOBA Pet.cmd** to launch with the main window hidden. Double-click the desktop cat or choose **Quick chat** from its right-click menu. Type and press Enter or select **Send**. Escape closes the panel. BOBA pauses walking while you chat.
+
+Quick chat displays the last eight messages of the current conversation, including full replies even when automatic bubbles are disabled. It shares the active mode, model, history and memory settings with the main app. Each window has its own draft. Use **Full chat** for sign-in, older chats or changing models. A fresh launch starts a new conversation. Check the model label to see whether local AI or the scripted demo is active.
 
 #### Pet controls
 
@@ -69,7 +75,7 @@ Right-click BOBA or its tray icon. Three switches are on by default and saved lo
 
 The pet shows thinking dots while waiting for text replies. Reactions use simple English and Malay cues, emoji and conversation mode. Try “I passed my exam!” or “I feel stressed”. These cues can misread sarcasm or complex feelings.
 
-After changing frontend code, run `npm --prefix frontend run build` and restart BOBA. To check the Windows host, run `.venv\Scripts\python tests\desktop_check.py` after setup. It opens a temporary profile, tests walking, perching, bubbles, pinning and tray actions, then quits. Add `--live` to exercise an installed llama3.2:latest model.
+After changing frontend code, run `npm --prefix frontend run build` and restart BOBA. To check the Windows host, run `.venv\Scripts\python tests\desktop_check.py` after setup. It opens a temporary profile, tests walking, perching, bubbles, pinning and tray actions, then quits. Add `--pet` to test hidden startup and `--live` to exercise an installed llama3.2:latest model.
 
 ### Browser version
 

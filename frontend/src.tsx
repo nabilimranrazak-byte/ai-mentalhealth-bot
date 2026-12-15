@@ -22,6 +22,7 @@ import {
 import Voice from "./Voice";
 import "./style.css";
 import Companion from "./Companion";
+import { useQuickChat } from "./useQuickChat";
 
 const modes = [
   ["Companion", MessageCircle, "Just chat", "What’s on your mind?"],
@@ -333,6 +334,17 @@ function App() {
   useEffect(() => {
     bottom.current?.scrollIntoView();
   }, [entries, busy]);
+  useQuickChat({
+    email,
+    id,
+    entries,
+    busy,
+    blocked: voice || settings,
+    mode: modes[mode][0],
+    model,
+    excluded: !!excluded,
+    send: (message) => submit(message, true),
+  });
   if (!ready) return null;
   if (!email) return <Login enter={enter} />;
   async function change(cid: number | null) {
@@ -353,13 +365,16 @@ function App() {
     }
   }
   async function send() {
-    if (busy || !draft.trim()) return;
+    await submit(draft, false);
+  }
+  async function submit(message: string, quick: boolean) {
+    if (busy || !message.trim()) return "Please wait and try again.";
     wait(true);
     error("");
     try {
       petSignal("thinking");
       const r = await api("/chat/text", {
-        message: draft,
+        message,
         mode: modes[mode][0],
         model,
         conversation_id: id,
@@ -367,7 +382,7 @@ function App() {
       petReply(r);
       show([
         ...entries,
-        { role: "user", content: draft },
+        { role: "user", content: message },
         {
           role: "assistant",
           content: r.reply,
@@ -378,11 +393,13 @@ function App() {
         },
       ]);
       choose(r.conversation_id);
-      write("");
-      await load();
+      if (!quick) write("");
+      await load().catch((e) => error(String(e)));
+      return "";
     } catch (e) {
       petSignal();
       error(String(e));
+      return String(e);
     } finally {
       wait(false);
     }

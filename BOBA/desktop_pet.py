@@ -8,6 +8,7 @@ from ctypes import wintypes as w
 from pet_art import frame
 from pet_bubble import bubble_image
 from pet_motion import Motion
+from quick_chat import QuickChat
 
 user = c.WinDLL("user32", use_last_error=True)
 gdi = c.WinDLL("gdi32", use_last_error=True)
@@ -110,6 +111,7 @@ class DesktopPet:
         f.ClientSize = Size(n, n)
         f.Location = Point(area.Right - n - 35, area.Bottom - n)
         self.surface = Surface(f.Handle.ToInt64(), n)
+        self.quick = QuickChat(owner, f, reopen)
         self.motion = Motion(f, n)
         self.face = "idle"
         self.until = 0
@@ -141,17 +143,19 @@ class DesktopPet:
                 for d in (pos.X - f.Left - n / 2, pos.Y - f.Top - n / 2)
             )
             sleeping = (now - self.last_touch) % 135 > 90 and self.down is None
+            if self.quick.form.Visible:
+                sleeping = False
             if now >= self.until and (self.face != "idle" or self.message):
                 self.react("idle", "")
             area = Screen.FromControl(f).WorkingArea
-            if not self.down:
+            if not self.down and not self.quick.form.Visible:
                 self.motion.step(
                     now,
                     area,
                     now < self.until or now - self.pet_time < 2 or menu.Visible,
                     sleeping,
                 )
-            if self.message and self.bubbles:
+            if self.message and self.bubbles and not self.quick.form.Visible:
                 width = self.width
                 left = max(
                     area.Left, min(area.Right - width, f.Left + (n - width) // 2)
@@ -182,7 +186,7 @@ class DesktopPet:
                     now - self.pet_time,
                     sleeping,
                     self.dragged or bool(self.motion.jump),
-                    self.motion.direction,
+                    0 if self.quick.form.Visible else self.motion.direction,
                     self.face,
                 )
             )
@@ -222,12 +226,13 @@ class DesktopPet:
 
         def double_click(sender, e):
             if e.Button == MouseButtons.Left:
-                reopen()
+                self.quick.open()
 
         def toggle(*_):
             if f.Visible:
                 self.react("idle", "")
                 self.motion.stop()
+                self.quick.hide()
                 f.Hide()
                 self.timer.Stop()
                 item.Text = "Show desktop pet"
@@ -290,6 +295,7 @@ class DesktopPet:
         option("Walk around", walking)
         option("Sit on windows", lambda enabled: setattr(self.motion, "perch", enabled))
         option("Show reply bubbles", previews)
+        menu.Items.Add("Quick chat").Click += self.quick.open
         toggle()
 
     def react(self, face, message):
@@ -310,6 +316,8 @@ class DesktopPet:
             self.pet_time = now
 
     def close(self):
+        self.quick.retry.Dispose()
+        self.quick.form.Dispose()
         self.timer.Dispose()
         self.preview.close()
         self.bubble.Dispose()

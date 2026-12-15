@@ -80,7 +80,7 @@ def install_tray(form, profile):
     return tray, pet
 
 
-def desktop(profile, port=8765, test=None):
+def desktop(profile, port=8765, test=None, pet_only=False):
     if not (ROOT / "frontend/dist/index.html").exists():
         raise RuntimeError("Build the frontend before starting BOBA Desktop.")
     with socket.socket() as sock:
@@ -106,6 +106,7 @@ def desktop(profile, port=8765, test=None):
             window = webview.create_window(
                 "BOBA Desktop",
                 url,
+                hidden=pet_only,
                 width=1120,
                 height=780,
                 min_size=(360, 520),
@@ -148,7 +149,13 @@ def desktop(profile, port=8765, test=None):
                         Action(lambda: tray[0][1].react(face, message[:320]))
                     )
 
-            window.expose(compact, react_pet)
+            def quick_state(state):
+                from System import Action
+
+                if tray:
+                    window.native.Invoke(Action(lambda: tray[0][1].quick.sync(state)))
+
+            window.expose(compact, react_pet, quick_state)
 
             def start():
                 window.events.shown.wait()
@@ -186,7 +193,7 @@ def desktop(profile, port=8765, test=None):
 if __name__ == "__main__":
     os.chdir(ROOT / "BOBA")
     try:
-        desktop(ROOT / ".desktop-profile")
+        desktop(ROOT / ".desktop-profile", pet_only="--pet" in sys.argv)
     except Exception as exc:
         if sys.stderr:
             raise
