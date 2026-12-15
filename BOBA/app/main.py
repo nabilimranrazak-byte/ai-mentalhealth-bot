@@ -1,3 +1,6 @@
+from pathlib import Path
+from fastapi.staticfiles import StaticFiles
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 from fastapi import FastAPI, Depends, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -7,19 +10,19 @@ from collections import deque
 from typing import Dict, Deque
 import time
 
-from .settings import settings
 from .db import Base, engine, get_db
 
-from .routers import user as user_router
+
 from .routers import chatbot as chatbot_router
 from .routers import mood as mood_router
+from .routers import speech
 from .routers import auth as auth_router
 
 
 # --------------------------------------------------
 # App
 # --------------------------------------------------
-app = FastAPI(title="BOBA Backend", version="0.3.0")
+app = FastAPI(title="BOBA Backend", version="2.0.0")
 
 
 # --------------------------------------------------
@@ -33,7 +36,7 @@ ALLOWED_ORIGINS = [
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
-    allow_credentials=False,  # no cookies/auth headers yet
+    allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -84,40 +87,35 @@ async def rate_limit(request: Request, call_next):
 # Routers
 # --------------------------------------------------
 app.include_router(auth_router.router)
-app.include_router(user_router.router)
+app.include_router(speech.router)
+
 app.include_router(chatbot_router.router)
 app.include_router(mood_router.router)
 
 
 # --------------------------------------------------
-# Debug
-# --------------------------------------------------
-@app.get("/debug/model")
-def debug_model():
-    return {
-        "provider": settings.default_model_provider,
-        "model": settings.default_model_name,
-        "has_openai_key": bool(settings.openai_api_key),
-    }
+
+app.add_middleware(
+    TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"]
+)
 
 
-# --------------------------------------------------
-# Health
-# --------------------------------------------------
+@app.middleware("http")
+async def local_only(request: Request, call_next):
+    origin = request.headers.get("origin")
+    if origin and origin not in [*ALLOWED_ORIGINS, str(request.base_url).rstrip("/")]:
+        return JSONResponse({"detail": "Unsupported origin"}, status_code=403)
+    response = await call_next(request)
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 @app.get("/health")
-def health():
+def health(db: Session = Depends(get_db)):
+    db.execute(text("SELECT 1"))
     return {"status": "ok"}
 
 
-@app.get("/health/db")
-def health_db(db: Session = Depends(get_db)):
-    db.execute(text("SELECT 1"))
-    return {"status": "ok", "db": "connected"}
-
-
-# --------------------------------------------------
-# Root
-# --------------------------------------------------
-@app.get("/")
-def root():
-    return {"status": "ok", "service": "boba-backend"}
+ui = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+if ui.is_dir():
+    app.mount("/", StaticFiles(directory=ui, html=True))

@@ -1,0 +1,260 @@
+import os
+import tempfile
+from pathlib import Path
+import pytest
+from fastapi.testclient import TestClient
+
+temp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+os.environ["DATABASE_URL"] = "sqlite:///" + (Path(temp.name) / "test.db").as_posix()
+from app.main import app
+from app.services import local, semantic
+
+
+@pytest.fixture
+def pair(monkeypatch):
+    # Exercise many independent chat requests in one test process.
+    monkeypatch.setattr("app.main.RATE_MAX_REQS", 100)
+    with TestClient(app) as a, TestClient(app) as b:
+        from uuid import uuid4
+
+        for c in [a, b]:
+            data = dict(email=uuid4().hex + "@example.com", password="test-only")
+            assert c.post("/auth/register", json=data).status_code == 200
+        yield a, b
+
+
+def test_auth():
+    with TestClient(app) as c:
+        data = dict(email="login@example.com", password="test-only")
+        assert c.get("/chat/history").status_code == 401
+        assert c.post("/auth/register", json=data).status_code == 200
+        assert c.post("/auth/register", json=data).status_code == 409
+        old = c.cookies.get("boba_session")
+        c.post("/auth/logout")
+        assert (
+            c.get("/auth/me", headers={"cookie": "boba_session=" + old}).status_code
+            == 401
+        )
+        assert c.post("/auth/login", json=data).json()["email"] == data["email"]
+
+
+def test_history(pair):
+    a, b = pair
+    result = a.post("/chat/text", json=dict(message="SQL", mode="Study")).json()
+    path = "/chat/history/" + str(result["conversation_id"])
+    assert result["source"] == "demo" and len(a.get(path).json()) == 2
+    assert b.get(path).status_code == b.delete(path).status_code == 404
+    assert (
+        b.post(
+            "/chat/text",
+            json=dict(message="Hi", conversation_id=result["conversation_id"]),
+        ).status_code
+        == 404
+    )
+    assert a.delete(path).status_code == 200
+    assert a.get("/chat/history").json() == []
+
+
+def test_mood(pair):
+    a, b = pair
+    for i in range(3):
+        assert a.get("/mood/summary").json()["total"] == i
+        assert a.post("/mood/log", json={"mood": "happy"}).status_code == 200
+    assert b.get("/mood/recent").json() == []
+    assert a.post("/mood/log", json={"mood": "missing"}).status_code == 422
+
+
+def test_offline(pair, monkeypatch):
+    async def offline():
+        return []
+
+    monkeypatch.setattr(local, "available", offline)
+    a, _ = pair
+    assert (
+        a.post(
+            "/chat/text", json={"message": "Hi", "model": "llama3.2:latest"}
+        ).status_code
+        == 503
+    )
+    assert a.get("/chat/history").json() == []
+    assert a.post("/chat/text", json={"message": " "}).status_code == 422
+
+
+def test_cross_chat(pair, monkeypatch):
+    a, b = pair
+
+    async def unavailable(*args):
+        raise TimeoutError()
+
+    monkeypatch.setattr(semantic, "embed", unavailable)
+
+    def ask(client, msg):
+        res = client.post("/chat/text", json={"message": msg, "model": "fake"})
+        assert res.status_code == 200
+        return res.json()
+
+    seen = []
+
+    async def model(model, mode, prompt, history, prefs, hits):
+        seen.append(local.build_messages(mode, prompt, history, prefs, hits))
+        return "Assistant only: penguin"
+
+    monkeypatch.setattr(local, "respond", model)
+    cid = ask(a, "My cat is named Saffron.")["conversation_id"]
+    assert ask(a, "What's my cat's name?")["references"] == []
+    prefs = dict(recall=True, nickname="Sam", tone="Direct", notes="I study UX.")
+    assert a.put("/chat/preferences", json=prefs).json() == prefs
+    assert b.get("/chat/preferences").json()["notes"] == ""
+    b.put("/chat/preferences", json={"recall": True})
+    assert ask(b, "What is my cat's name?")["references"] == []
+    assert ask(a, "What is my cat's name?")["references"] == [cid]
+    assert all(s in str(seen[-1]) for s in ("Saffron", "Sam", "UX", "Get to the point"))
+    assert ask(a, "Siapa nama kucing saya?")["references"] == [cid]
+    assert ask(a, "Do I own a penguin?")["references"] == []
+    assert ask(a, "What is my name?")["references"] == []
+    path = f"/chat/history/{cid}"
+    assert b.put(path + "/privacy", json={"excluded": True}).status_code == 404
+    a.put(path + "/privacy", json={"excluded": True})
+    assert ask(a, "What is my cat's name?")["references"] == []
+    a.put(path + "/privacy", json={"excluded": False})
+    assert a.delete(path).status_code == 200
+    assert ask(a, "What is my cat's name?")["references"] == []
+    a.put("/chat/preferences", json={**prefs, "recall": False})
+    ask(a, "Hello")
+    assert "UX" not in str(seen[-1])
+
+
+def test_resume(pair, monkeypatch):
+    a, _ = pair
+
+    async def model(*args):
+        return "done"
+
+    monkeypatch.setattr(local, "respond", model)
+    a.put("/chat/preferences", json={"recall": True})
+    first = a.post("/chat/text", json={"message": "I am studying SQL."}).json()
+    data = {"message": "Where did we leave off?", "model": "fake"}
+    assert a.post("/chat/text", json=data).json()["references"] == [
+        first["conversation_id"]
+    ]
+    data["conversation_id"] = first["conversation_id"]
+    assert a.post("/chat/text", json=data).json()["references"] == []
+
+
+def test_semantic_memory(pair, monkeypatch):
+    a, b = pair
+    calls = []
+
+    async def embed(client, texts):
+        calls.append(texts)
+        return [
+            (1.0, 0.0)
+            if any(word in t for word in ["bicycle", "campus"])
+            else (0.0, 1.0)
+            for t in texts
+        ]
+
+    async def model(*args):
+        return "ok"
+
+    monkeypatch.setattr(local, "respond", model)
+    monkeypatch.setattr(semantic, "embed", embed)
+
+    def ask(c, msg):
+        return c.post("/chat/text", json={"message": msg, "model": "fake"}).json()
+
+    old = "I commute to university by bicycle every day."
+    question = "How do I travel to campus?"
+    cid = ask(a, old)["conversation_id"]
+    ask(a, "My password is bicycle.")
+    ask(a, "I enjoy pottery.")
+    assert not ask(a, question)["references"] and not calls
+    for c in pair:
+        c.put("/chat/preferences", json={"recall": True})
+    assert not ask(b, question)["references"] and not calls
+    r = ask(a, question)
+    assert r["references"] == [cid] and r["semantic_match"]
+    assert a.get("/chat/history/" + str(r["conversation_id"])).json()[-1][
+        "semantic_match"
+    ]
+    assert not any("password" in s for group in calls for s in group)
+    assert ask(a, question)["semantic_match"]
+    assert sum(group.count(old) for group in calls) == 1
+    a.put(f"/chat/history/{cid}/privacy", json={"excluded": True})
+    assert not ask(a, question)["references"]
+    assert sum(group.count(old) for group in calls) == 1
+    a.put("/chat/preferences", json={"recall": False})
+    assert not semantic._cache
+
+
+def test_bad_embeddings():
+    for vector in [[], [0] * 384, [float("nan")] * 384]:
+        with pytest.raises(ValueError):
+            semantic.normalize(vector)
+    assert semantic.normalize([3, 4] + [0] * 382)[:2] == (0.6, 0.8)
+
+
+def test_speech_requires_session():
+    with TestClient(app) as client:
+        for path in ("ready", "transcribe", "speak"):
+            assert client.post("/voice/" + path, json={"text": "Hi"}).status_code == 401
+
+
+def test_audio_bounds(pair, monkeypatch):
+    from app.routers import speech
+
+    a, _ = pair
+    headers = {"Content-Type": "application/octet-stream"}
+    path = "/voice/transcribe"
+    assert a.post(path, json={}).status_code == 415
+    assert a.post(path, headers=headers, content=bytes(3201)).status_code == 422
+    assert (
+        a.post(path, headers=headers, content=bytes(speech.MAX_BYTES + 2)).status_code
+        == 413
+    )
+    monkeypatch.setattr(speech, "recognize", lambda raw: "hello")
+    assert a.post(path, headers=headers, content=bytes(6400)).json() == {
+        "text": "hello"
+    }
+    assert a.get("/chat/history").json() == []
+
+
+def test_voice_follows_chat(pair, monkeypatch):
+    a, b = pair
+
+    async def model(*args, spoken=False):
+        assert spoken
+        return "Hello!"
+
+    monkeypatch.setattr(local, "respond", model)
+    data = {"spoken": True, "message": "Hi", "model": "fake"}
+    cid = a.post("/chat/text", json=data).json()["conversation_id"]
+    data.update(conversation_id=cid, message="Next")
+    assert a.post("/chat/text", json=data).json()["reply"] == "Hello!"
+    assert len(a.get(f"/chat/history/{cid}").json()) == 4
+    assert b.post("/chat/text", json=data).status_code == 404
+
+
+def test_voice_selection(pair, monkeypatch):
+    from app.routers import speech
+
+    a, _ = pair
+    calls = []
+
+    def fake(text, voice, speed):
+        calls.append((text, voice, speed))
+        return b"RIFF"
+
+    monkeypatch.setattr(speech, "synthesize", fake)
+    for data in (
+        {"text": "Hi"},
+        {"text": "Hi", "voice": "af_bella", "speed": 0.95},
+        {"text": "Hi", "voice": "amy"},
+    ):
+        assert a.post("/voice/speak", json=data).status_code == 200
+    assert calls == [("Hi", "af_heart", 1), ("Hi", "af_bella", 0.95), ("Hi", "amy", 1)]
+    assert (
+        a.post("/voice/speak", json={"text": "Hi", "voice": "unknown"}).status_code
+        == 422
+    )
+    assert a.post("/voice/speak", json={"text": "Hi", "speed": 2}).status_code == 422
