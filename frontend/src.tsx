@@ -23,6 +23,7 @@ import Voice from "./Voice";
 import "./style.css";
 import Companion from "./Companion";
 import { useQuickChat } from "./useQuickChat";
+import { openTool, useReminders } from "./desktopActions";
 
 const modes = [
   ["Companion", MessageCircle, "Just chat", "What’s on your mind?"],
@@ -313,6 +314,24 @@ function App() {
         : m[0] || "demo",
     );
   }
+  // On Windows login BOBA and Ollama may launch in either order.
+  useEffect(() => {
+    if (
+      !email ||
+      !(
+        "pywebview" in window ||
+        ("chrome" in window && "webview" in (window.chrome as object))
+      )
+    )
+      return;
+    const timers = [5000, 15000, 45000].map((delay) =>
+      window.setTimeout(() => {
+        if (!userModel.current && !models.length)
+          void refresh().catch(() => {});
+      }, delay),
+    );
+    return () => timers.forEach((id) => clearTimeout(id));
+  }, [email, models.length]);
   function load() {
     return api("/chat/history").then(list);
   }
@@ -334,6 +353,7 @@ function App() {
   useEffect(() => {
     bottom.current?.scrollIntoView();
   }, [entries, busy]);
+  useReminders(email);
   useQuickChat({
     email,
     id,
@@ -373,6 +393,17 @@ function App() {
     error("");
     try {
       petSignal("thinking");
+      const launched = await openTool(message);
+      if (launched) {
+        show([
+          ...entries,
+          { role: "user", content: message },
+          { role: "assistant", content: launched, source: "Windows" },
+        ]);
+        petSignal("curious", launched);
+        if (!quick) write("");
+        return "";
+      }
       const r = await api("/chat/text", {
         message,
         mode: modes[mode][0],

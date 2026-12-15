@@ -85,7 +85,7 @@ export function useQuickChat(s: State) {
         ? [["", "Open Full chat to sign in to BOBA."]]
         : entries.length
           ? entries
-          : [["", "What’s on your mind?"]];
+          : [["", "What’s on your mind? Type /help for desktop actions."]];
       void host.pywebview?.api
         ?.quick_state?.({
           session,

@@ -65,6 +65,30 @@ Run **Start BOBA Pet.cmd** to launch with the main window hidden. Double-click t
 
 Quick chat displays the last eight messages of the current conversation, including full replies even when automatic bubbles are disabled. It shares the active mode, model, history and memory settings with the main app. Each window has its own draft. Use **Full chat** for sign-in, older chats or changing models. A fresh launch starts a new conversation. Check the model label to see whether local AI or the scripted demo is active.
 
+#### Start with Windows and stay signed in
+
+After initial setup you can put a shortcut in your Windows account's `shell:startup` folder. Set its target to the absolute path of `.venv\Scripts\pythonw.exe` and pass the quoted absolute path of `BOBA\desktop.py` followed by `--pet`. Set the working directory to the repository root. The shortcut starts the pet after Windows sign-in. Remove the shortcut to stop autostart. Moving the project requires updating the paths.
+
+The desktop app renews a valid session for 90 days when opened, at most once per day. Logging out revokes that session. An expired session or a new profile requires a fresh login. Anyone with access to your unlocked Windows account can use your signed-in BOBA profile. The browser launcher keeps the 24-hour session limit.
+
+#### Desktop actions
+
+Type `/help` in Quick chat or the desktop chat. Commands work without Ollama, including with the demo model selected. They are matched locally against typed input. Voice transcripts and model output do not run commands.
+
+| Try typing | Result |
+| --- | --- |
+| Add task: finish my portfolio | Save a task with a number |
+| Remind me in 20 minutes to stretch | Schedule a local reminder |
+| Remind me to submit my assignment tomorrow at 3 PM | Schedule by local time |
+| Brief me | List open tasks and reminders |
+| Show tasks / Show reminders | Show one list |
+| Done #1 / Cancel reminder #2 | Remove the numbered item |
+| Open Calculator / Open Notepad | Request one of two fixed Windows apps |
+
+Keep BOBA running and signed in to receive reminders. It checks approximately every 15 seconds and catches up after restart. The pet shows the reminder and Windows receives a notification request. If reply bubbles are disabled the notification uses a generic prompt. Notifications may be muted by Windows. Use **Show reminders** to review alerts until dismissed with **Done** or **Cancel reminder**. The agenda is stored separately from chat history. Removing a chat does not remove an item and removing an item does not erase past messages. Agenda actions are unavailable in excluded chats.
+
+Run `.venv\Scripts\python tests/restart_check.py` for a two-process test of pet-only startup, profile persistence, reminders and the briefing. The test intercepts app launches.
+
 #### Pet controls
 
 Right-click BOBA or its tray icon. Three switches are on by default and saved locally for this desktop installation.

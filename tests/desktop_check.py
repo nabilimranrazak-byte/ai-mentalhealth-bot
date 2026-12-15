@@ -16,6 +16,11 @@ def check(window, tray, pet):
     form = window.native
     js = window.evaluate_js
 
+    def on_ui(read):
+        values = []
+        form.Invoke(Action(lambda: values.append(read())))
+        return values[0]
+
     def wait(predicate):
         deadline = time.monotonic() + 12
         while not predicate():
@@ -96,7 +101,7 @@ def check(window, tray, pet):
     if "--pet" in sys.argv:
         assert not form.Visible
         form.Invoke(Action(lambda: pet.quick.open()))
-        wait(lambda: "Sign in" in pet.quick.status.Text)
+        wait(lambda: on_ui(lambda: "Sign in" in pet.quick.status.Text))
         assert pet.quick.input.ReadOnly
         form.Invoke(Action(pet.quick.hide))
         print("Pet-only launch PASS", flush=True)
@@ -183,8 +188,10 @@ def check(window, tray, pet):
         quick.pending or "17 + 18" not in transcript()
     ) and time.monotonic() < deadline:
         time.sleep(0.1)
-    print("Quick chat", quick.status.Text, transcript()[-140:], flush=True)
-    assert not quick.pending and not quick.input.Text
+    print(
+        "Quick chat", on_ui(lambda: quick.status.Text), transcript()[-140:], flush=True
+    )
+    assert not quick.pending and not on_ui(lambda: quick.input.Text)
     assert "17 + 18" in transcript()
     assert not form.Visible
     assert js("document.querySelector('main textarea').value") == "Keep this draft"

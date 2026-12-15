@@ -21,6 +21,7 @@ def install_tray(form, profile):
         ContextMenuStrip,
         FormWindowState,
         NotifyIcon,
+        Timer,
         ToolTipIcon,
     )
 
@@ -61,6 +62,7 @@ def install_tray(form, profile):
             )
 
     def cleanup(*_):
+        pulse.Dispose()
         pet.close()
         tray.Visible = False
         tray.Dispose()
@@ -72,6 +74,16 @@ def install_tray(form, profile):
     from desktop_pet import DesktopPet
 
     pet = DesktopPet(form, reopen, menu, profile)
+    # Hidden WebView2 pages can throttle JavaScript intervals.
+    pulse = Timer()
+    pulse.Interval = 15000
+
+    def check_due(*_):
+        if form.webview.CoreWebView2 is not None:
+            form.webview.CoreWebView2.PostWebMessageAsString("boba-reminders")
+
+    pulse.Tick += check_due
+    pulse.Start()
     tray.ContextMenuStrip = menu
     tray.DoubleClick += reopen
     form.FormClosing += closing
@@ -92,9 +104,10 @@ def desktop(profile, port=8765, test=None, pet_only=False):
                 "Check the BOBA tray icon. The desktop port is already in use."
             ) from exc
         url = "http://127.0.0.1:" + str(sock.getsockname()[1])
-        server = uvicorn.Server(
-            uvicorn.Config("app.main:app", log_config=None, access_log=False)
-        )
+        from app.main import app
+
+        app.state.desktop = True
+        server = uvicorn.Server(uvicorn.Config(app, log_config=None, access_log=False))
         worker = Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
         worker.start()
         try:
@@ -155,7 +168,43 @@ def desktop(profile, port=8765, test=None, pet_only=False):
                 if tray:
                     window.native.Invoke(Action(lambda: tray[0][1].quick.sync(state)))
 
-            window.expose(compact, react_pet, quick_state)
+            def open_tool(name):
+                import subprocess
+
+                from System import Environment
+
+                tools = {"calculator": "calc.exe", "notepad": "notepad.exe"}
+                if name not in tools:
+                    return False
+                try:
+                    subprocess.Popen(
+                        [str(Path(Environment.SystemDirectory) / tools[name])]
+                    )
+                    return True
+                except OSError:
+                    return False
+
+            def alert_pet(message):
+                from System import Action
+                from System.Windows.Forms import ToolTipIcon
+
+                if not tray or not isinstance(message, str):
+                    return False
+
+                def notify():
+                    icon, pet = tray[0]
+                    body = (
+                        message[:200]
+                        if pet.bubbles
+                        else "Type 'show reminders' in Quick chat."
+                    )
+                    icon.ShowBalloonTip(9000, "BOBA reminder", body, ToolTipIcon.Info)
+                    pet.react("curious", body)
+
+                window.native.Invoke(Action(notify))
+                return True
+
+            window.expose(compact, react_pet, quick_state, open_tool, alert_pet)
 
             def start():
                 window.events.shown.wait()

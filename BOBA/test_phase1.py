@@ -308,3 +308,44 @@ def test_adaptive_style_and_pet_privacy(pair, monkeypatch):
     assert ask("Hello")["active_style"] == "Teacher"
     a.put("/chat/preferences", json={"tone": "Adaptive", "recall": False})
     assert ask("Hello")["active_style"] == "Balanced"
+
+
+def test_desktop_remember_and_agenda(pair, monkeypatch):
+    a, b = pair
+    monkeypatch.setattr(app.state, "desktop", True, raising=False)
+    # A previously authenticated 24-hour session upgrades on desktop launch.
+    response = a.get("/auth/me")
+    assert "Max-Age=7776000" in response.headers["set-cookie"]
+    assert "set-cookie" not in a.get("/auth/me").headers
+
+    def ask(text, client=a):
+        return client.post("/chat/text", json={"message": text}).json()["reply"]
+
+    task = ask("Add task: finish portfolio")
+    reminder = ask("Remind me to stretch tomorrow at 3 PM")
+    assert "03:00 PM" in reminder
+    assert "No reminder saved" in ask("Remind me at 28:90 to test")
+    assert "finish portfolio" in ask("brief me")
+    assert "finish portfolio" not in ask("brief me", b)
+    assert "stretch" in ask("show my reminders")
+    assert a.get("/chat/due").json() == []
+    rid = reminder.split("#")[1].split()[0]
+    assert "couldn't find" in ask("cancel reminder #" + rid, b)
+    assert "Removed" in ask("cancel reminder #" + rid)
+    assert "Removed" in ask("done #" + task.split("#")[1].split()[0])
+    assert "Nothing" in ask("brief me")
+    a.post("/auth/logout")
+    assert a.get("/auth/me").status_code == 401
+    assert a.get("/chat/due").status_code == 401
+
+
+def test_desktop_time_parser():
+    from app.services.agenda import parse_time
+    from datetime import datetime, timedelta
+
+    now = datetime(2026, 12, 31, 23, 30)
+    assert parse_time("in 45 minutes", now) == now + timedelta(minutes=45)
+    assert parse_time("tomorrow at 12am", now) == datetime(2027, 1, 1)
+    assert parse_time("today at 9 pm", now) is None
+    assert parse_time("at 12 PM", now) == datetime(2027, 1, 1, 12)
+    assert parse_time("in 0 minutes", now) is None

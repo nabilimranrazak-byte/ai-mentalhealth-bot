@@ -152,3 +152,11 @@ class CompanionSettings(Base):
     tone: Mapped[str] = mapped_column(String(20),default="Balanced")
     notes: Mapped[str] = mapped_column(Text,default="")
 
+
+class AgendaItem(Base):
+    __tablename__ = "agenda_items"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    label: Mapped[str] = mapped_column(String(500))
+    due: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    notified: Mapped[bool] = mapped_column(default=False)

@@ -1,9 +1,11 @@
-from fastapi import APIRouter, Depends, HTTPException
+import time
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from typing import Literal
 from sqlalchemy.orm import Session
 from ..db import get_db
-from ..models import Conversation, Message, CompanionSettings
+from ..models import Conversation, Message, CompanionSettings, AgendaItem
+from ..services.agenda import action
 from ..services.recall import retrieve
 from ..services import local, semantic
 from ..services.personality import learned_tone, reaction
@@ -147,8 +149,31 @@ def visibility(
     return data
 
 
+@router.get("/due")
+def due(db: Session = Depends(get_db), user=Depends(current)):
+    return [
+        dict(id=item.id, label=item.label)
+        for item in db.query(AgendaItem)
+        .filter_by(owner=user.id, notified=False)
+        .filter(AgendaItem.due <= int(time.time()))
+        .order_by(AgendaItem.due)
+        .limit(5)
+    ]
+
+
+@router.post("/due/{item_id}")
+def acknowledge(item_id: int, db: Session = Depends(get_db), user=Depends(current)):
+    db.query(AgendaItem).filter_by(owner=user.id, id=item_id).filter(
+        AgendaItem.due <= int(time.time())
+    ).update({"notified": True})
+    db.commit()
+    return {"ok": True}
+
+
 @router.post("/text")
-async def chat_text(data: Turn, db: Session = Depends(get_db), user=Depends(current)):
+async def chat_text(
+    data: Turn, request: Request, db: Session = Depends(get_db), user=Depends(current)
+):
     prompt = data.message.strip()
     if not prompt:
         raise HTTPException(422, "Enter a message.")
@@ -172,7 +197,14 @@ async def chat_text(data: Turn, db: Session = Depends(get_db), user=Depends(curr
     references = []
     semantic_match = False
     private = _is_crisis_like(prompt)
-    if private:
+    tool_reply = None
+    if not private and not data.spoken and getattr(request.app.state, "desktop", False):
+        tool_reply = action(
+            db, uid, prompt, bool(conv and (conv.meta or {}).get("excluded"))
+        )
+    if tool_reply:
+        reply, source = tool_reply, "BOBA agenda"
+    elif private:
         reply = "I’m sorry this is so hard. If you might act on these thoughts or are in immediate danger, contact local emergency services now. Please reach out to someone you trust to stay with you. I can’t provide emergency care."
         source = "Support message"
     else:
@@ -203,7 +235,7 @@ async def chat_text(data: Turn, db: Session = Depends(get_db), user=Depends(curr
         source = data.model
     style = (
         preferences_data.tone
-        if adaptive and not private and data.model != "demo"
+        if adaptive and not private and not tool_reply and data.model != "demo"
         else None
     )
     if conv is None:
