@@ -10,11 +10,12 @@ type State = {
   mode: string;
   model: string;
   excluded: boolean;
-  send: (message: string) => Promise<string>;
+  send: (message: string, spoken: boolean) => Promise<string>;
 };
 type Request = {
   channel: string;
   action: string;
+  spoken: boolean;
   session: number;
   context: string;
   text: string;
@@ -54,7 +55,7 @@ export function useQuickChat(s: State) {
         }
         sending.current = true;
         finish("");
-        void s.send(data.text).then((error) => {
+        void s.send(data.text, !!data.spoken).then((error) => {
           sending.current = false;
           finish(error || "sent");
         });

@@ -316,6 +316,7 @@ class DesktopPet:
             self.pet_time = now
 
     def close(self):
+        self.quick.voice.cancel()
         self.quick.retry.Dispose()
         self.quick.form.Dispose()
         self.timer.Dispose()

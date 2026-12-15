@@ -4,11 +4,16 @@ const host = window as Window & {
   chrome?: { webview?: EventTarget };
   pywebview?: {
     api?: {
+      desktop_token?: () => Promise<string>;
       open_tool?: (name: string) => Promise<boolean>;
       alert_pet?: (text: string) => Promise<boolean>;
     };
   };
 };
+
+export async function desktopToken() {
+  return (await host.pywebview?.api?.desktop_token?.()) || "";
+}
 
 export async function openTool(message: string) {
   const match =

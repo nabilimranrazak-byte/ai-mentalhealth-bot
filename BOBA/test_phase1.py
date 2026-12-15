@@ -349,3 +349,91 @@ def test_desktop_time_parser():
     assert parse_time("today at 9 pm", now) is None
     assert parse_time("at 12 PM", now) == datetime(2027, 1, 1, 12)
     assert parse_time("in 0 minutes", now) is None
+
+
+def test_ai_tools(pair, monkeypatch):
+    from types import SimpleNamespace
+    from app.services import tools
+    from app.services.follow_up import timing
+
+    assert timing("in fifteen minutes") == "in 15 minutes"
+    assert timing("half an hour") == "in 30 minutes"
+    assert timing("in twenty-five minutes") == "in 25 minutes"
+    assert timing("tomorrow at 3 PM") == "tomorrow at 3 pm"
+    assert timing("tomorrow") == "" and timing("after lunch") == ""
+    assert (
+        tools.validate({"name": "shell", "arguments": {"command": "echo test"}}) is None
+    )
+    assert tools.validate({"name": "launch_app", "arguments": {"app": "other"}}) is None
+    assert (
+        tools.validate({"name": "inspect_screen", "arguments": {"region": "all"}})
+        is None
+    )
+    a, b = pair
+    called = []
+    host = SimpleNamespace(
+        token="allowed",
+        launch=lambda name: called.append(name) or True,
+        pick_region=lambda: None,
+    )
+    monkeypatch.setattr(app.state, "native", host, raising=False)
+    monkeypatch.setattr(app.state, "desktop", True, raising=False)
+    plan = {}
+
+    async def select(_):
+        return plan
+
+    async def answer(*args, **kwargs):
+        return "normal chat"
+
+    monkeypatch.setattr(tools, "select_tool", select)
+    monkeypatch.setattr(local, "respond", answer)
+    cid = None
+
+    def ask(text, token="allowed", spoken=True):
+        nonlocal cid
+        response = a.post(
+            "/chat/text",
+            json={
+                "message": text,
+                "conversation_id": cid,
+                "model": "llama3.2:latest",
+                "spoken": spoken,
+                "desktop_token": token,
+            },
+        )
+        assert response.status_code == 200, response.text
+        cid = response.json()["conversation_id"]
+        return response.json()["reply"]
+
+    plan.update(name="launch_app", arguments={"app": "calculator"})
+    for q in [
+        "Don't open calculator",
+        "How do I use Calculator?",
+        "How much is 2 + 2?",
+        "Please start Spotify",
+    ]:
+        assert ask(q) == "normal chat"
+    assert ask("Bring up Calculator", "") == "normal chat"
+    assert called == []
+    assert ask("Pull up the calculator please") == "Opening Calculator."
+    assert called == ["calculator"]
+    plan.update(
+        name="set_reminder", arguments={"label": "call Mum", "when": "in 30 minutes"}
+    )
+    assert "When" in ask("Can you remind me to call Mum?")
+    assert "Reminder set" in ask("In twenty minutes.")
+    assert "call Mum" in ask("Could you cancel the Mum reminder?")
+    assert "nothing changed" in ask("No")
+    assert "call Mum" in ask("Please remove the Mum reminder")
+    assert "Removed" in ask("Yes please")
+    assert "cancelled" in ask("What's on my screen?")
+    plan.update(name="add_task", arguments={"label": "buy milk"})
+    assert "Task added" in ask("Put milk on my list")
+    assert "milk" in ask("mark my milk task as done")
+    assert "Removed" in ask("yes")
+    a.put(f"/chat/history/{cid}/privacy", json={"excluded": True})
+    assert "non-excluded" in ask("Put milk on my list")
+    assert (
+        "Nothing" in b.post("/chat/text", json={"message": "Brief me"}).json()["reply"]
+    )

@@ -1,4 +1,5 @@
 import time
+import secrets
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from typing import Literal
@@ -7,7 +8,7 @@ from ..db import get_db
 from ..models import Conversation, Message, CompanionSettings, AgendaItem
 from ..services.agenda import action
 from ..services.recall import retrieve
-from ..services import local, semantic
+from ..services import local, semantic, tools
 from ..services.personality import learned_tone, reaction
 from .auth import current
 
@@ -45,6 +46,7 @@ def _is_crisis_like(text: str) -> bool:
 
 class Turn(BaseModel):
     spoken: bool = False
+    desktop_token: str = Field(default="", max_length=96, repr=False)
     message: str = Field(min_length=1, max_length=3000)
     conversation_id: int | None = None
     mode: Literal["Companion", "Study", "Work", "Listen"] = "Companion"
@@ -202,8 +204,41 @@ async def chat_text(
         tool_reply = action(
             db, uid, prompt, bool(conv and (conv.meta or {}).get("excluded"))
         )
+    pending = None
+    tool_source = "BOBA agenda"
+    host = getattr(request.app.state, "native", None)
+    if (
+        not private
+        and data.model != "demo"
+        and host
+        and data.desktop_token.isascii()
+        and secrets.compare_digest(data.desktop_token, host.token)
+        and (not tool_reply or tool_reply.startswith("No reminder saved."))
+    ):
+        result = await tools.route(
+            db,
+            uid,
+            prompt,
+            bool(conv and (conv.meta or {}).get("excluded")),
+            host,
+            data.spoken,
+            context[-1] if context else None,
+        )
+        if result:
+            tool_reply, tool_source = result[:2]
+            pending = result[2] if len(result) > 2 else None
+    if (
+        data.model == "demo"
+        and host
+        and prompt.startswith("Look at my screen.")
+        and not private
+    ):
+        tool_reply, tool_source = (
+            "Choose a local AI model in Full chat before sharing a screen area.",
+            "Screen",
+        )
     if tool_reply:
-        reply, source = tool_reply, "BOBA agenda"
+        reply, source = tool_reply, tool_source
     elif private:
         reply = "I’m sorry this is so hard. If you might act on these thoughts or are in immediate danger, contact local emergency services now. Please reach out to someone you trust to stay with you. I can’t provide emergency care."
         source = "Support message"
@@ -260,6 +295,7 @@ async def chat_text(
                     "source": source,
                     "mode": data.mode,
                     "active_style": style,
+                    "pending_tool": pending,
                 },
             ),
         ]
@@ -270,7 +306,7 @@ async def chat_text(
         references=references,
         reply=reply,
         pet_reaction=None
-        if private or (conv.meta or {}).get("excluded")
+        if private or source.startswith("Screen") or (conv.meta or {}).get("excluded")
         else reaction(prompt, data.mode),
         active_style=style,
         source=source,

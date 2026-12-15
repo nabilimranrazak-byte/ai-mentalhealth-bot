@@ -1,11 +1,12 @@
-"""Local actions are recognized only from a typed user turn."""
+"""Local actions are recognized from the authenticated user turn."""
 
 import re
 from datetime import datetime, timedelta
 
 from ..models import AgendaItem
 
-HELP = """Try these in Quick chat:
+HELP = """With local AI, ask in your own words. Try “What’s on my plate?” or “What does this error on my screen mean?” Drag to select the area to read. Esc cancels.
+Shortcuts:
 • Add task: finish my portfolio
 • Remind me in 20 minutes to stretch
 • Remind me tomorrow at 3pm to submit my report

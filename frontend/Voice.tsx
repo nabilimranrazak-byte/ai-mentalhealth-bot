@@ -1,3 +1,4 @@
+import { desktopToken } from "./desktopActions";
 import { useState, useEffect, useRef } from "react";
 import { Mic, MicOff, PhoneOff, AudioLines, X } from "lucide-react";
 
@@ -232,6 +233,7 @@ export default function Voice({ id, mode, model, close, append }: Props) {
             model,
             conversation_id: cid.current,
             spoken: true,
+            desktop_token: await desktopToken(),
           }),
           signal,
         )

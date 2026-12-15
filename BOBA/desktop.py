@@ -2,6 +2,7 @@
 
 import ctypes
 import os
+import secrets
 import socket
 import sys
 import time
@@ -204,7 +205,27 @@ def desktop(profile, port=8765, test=None, pet_only=False):
                 window.native.Invoke(Action(notify))
                 return True
 
-            window.expose(compact, react_pet, quick_state, open_tool, alert_pet)
+            from types import SimpleNamespace
+
+            from screen_picker import select_region
+
+            capability = secrets.token_urlsafe(32)
+
+            def desktop_token():
+                return capability
+
+            app.state.native = SimpleNamespace(
+                token=capability,
+                launch=open_tool,
+                pick_region=lambda: (
+                    select_region(window.native, tray[0][1].quick.form)
+                    if tray
+                    else None
+                ),
+            )
+            window.expose(
+                compact, react_pet, quick_state, open_tool, alert_pet, desktop_token
+            )
 
             def start():
                 window.events.shown.wait()

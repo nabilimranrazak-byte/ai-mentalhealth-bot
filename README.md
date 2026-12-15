@@ -73,7 +73,26 @@ The desktop app renews a valid session for 90 days when opened, at most once per
 
 #### Desktop actions
 
-Type `/help` in Quick chat or the desktop chat. Commands work without Ollama, including with the demo model selected. They are matched locally against typed input. Voice transcripts and model output do not run commands.
+Select an installed local chat model in Full chat. The Windows app uses `llama3.2:latest` on local Ollama for natural-language tool selection, including when another model handles your normal conversations. Run `ollama pull llama3.2` if needed. The existing typed shortcuts below also work in demo mode without AI.
+
+**Try a conversation.** Double-click the pet and type, or press **Talk** with an empty draft. Wait for **Listening**, speak in English and pause to send one turn. Quick chat shows the response as text. Use the microphone in Full chat for continuous spoken replies. **Cancel** or Escape stops a Quick chat recording. The maximum is 30 seconds. On another machine run **Setup Voice.cmd** first, including when upgrading from an older voice installation.
+
+* “Could you bring up something to jot down some notes?” can open Notepad.
+* “Mind nudging me to get the laundry in fifteen minutes?” schedules a local reminder. If BOBA asks when, answer in the same chat within five minutes.
+* “What's on my plate today?” shows your agenda.
+* “Mark my portfolio task as done” asks for confirmation when a single item matches. Say yes or no on the next turn. Explicit numbered shortcuts still act immediately.
+
+The model proposes one action per turn. The app checks the name and arguments before acting. It can request a screen selection, open Calculator or Notepad, read the agenda, add a task or set a reminder. It has no arbitrary shell or file tools. Check the displayed action and time, particularly after dictation. Type `/help` for examples.
+
+#### Read a selected screen area
+
+Ask “What does this error on my screen mean?” or type a question in Quick chat and press **Screen**. The desktop dims. Drag a rectangle around the relevant area. Releasing the mouse shares that area once. Escape, right-click or waiting 45 seconds cancels. Keep passwords and private content outside the selection.
+
+On Windows the desktop launcher installs the local OCR packages. Run `ollama pull qwen3-vl:2b` for visual questions. BOBA sends the selected pixels and any extracted text to Qwen on local Ollama. For straightforward text questions such as error messages it can use Windows OCR and Llama 3.2 to avoid loading a second model. Without Qwen, only text reading is available. Run `.venv\Scripts\python tests/vision_check.py` to verify visual recognition with two text-free images. Screen processing and tool selection use `127.0.0.1:11434`. A downloaded project does not include model weights.
+
+BOBA does not save a screenshot file. The question and answer remain in local conversation history, so answers can contain details from the screen. Screen replies do not appear in automatic desktop bubbles. Text and images from the selection go to an analysis request without tools. The next tool decision sees only the user's new request. Never rely on the model to interpret every detail correctly.
+
+#### Typed shortcuts
 
 | Try typing | Result |
 | --- | --- |
@@ -98,6 +117,8 @@ Right-click BOBA or its tray icon. Three switches are on by default and saved lo
 * **Show reply bubbles** previews the latest assistant reply for 12 seconds, up to four lines. Turn this off before sharing your screen. Full replies remain in chat. Scripted replies carry a demo label. Excluded chats and private support replies do not show previews.
 
 The pet shows thinking dots while waiting for text replies. Reactions use simple English and Malay cues, emoji and conversation mode. Try “I passed my exam!” or “I feel stressed”. These cues can misread sarcasm or complex feelings.
+
+Run `.venv\Scripts\python tests/tools_check.py --speech` for the optional live tool check. This test creates a disposable profile, displays a synthetic error window and selects part of it. Keep the test window unobstructed. App launches are mocked and the spoken request is generated locally with Piper. The test does not use the physical microphone.
 
 After changing frontend code, run `npm --prefix frontend run build` and restart BOBA. To check the Windows host, run `.venv\Scripts\python tests\desktop_check.py` after setup. It opens a temporary profile, tests walking, perching, bubbles, pinning and tray actions, then quits. Add `--pet` to test hidden startup and `--live` to exercise an installed llama3.2:latest model.
 

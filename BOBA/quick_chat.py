@@ -2,6 +2,8 @@
 
 import json
 
+from quick_voice import QuickVoice
+
 
 class QuickChat:
     def __init__(self, owner, cat, reopen):
@@ -58,10 +60,16 @@ class QuickChat:
             f.Controls.Add(ctrl)
             return ctrl
 
-        self.status = add(Label(), 14, 10, 236, 26)
+        self.status = add(Label(), 14, 10, 185, 26)
         self.status.Font = bold
         self.status.AutoEllipsis = True
-        expand = add(Button(), 254, 4, 96, 28)
+        self.screen = add(Button(), 197, 4, 72, 28)
+        self.screen.Text = "Screen"
+        self.screen.ForeColor = accent
+        self.screen.FlatStyle = FlatStyle.Flat
+        self.screen.FlatAppearance.BorderSize = 0
+        self.screen.Click += self.inspect
+        expand = add(Button(), 267, 4, 86, 28)
         expand.Text = "Full chat"
         expand.ForeColor = accent
         expand.FlatStyle = FlatStyle.Flat
@@ -76,7 +84,12 @@ class QuickChat:
         self.log.BorderStyle = getattr(BorderStyle, "None")
         self.log.BackColor = f.BackColor
         self.log.AccessibleName = "Recent conversation"
-        box = add(Panel(), 14, 247, 258, 44)
+        self.voice = QuickVoice(self)
+        self.talk = add(Button(), 14, 247, 66, 44)
+        self.talk.ForeColor = accent
+        self.talk.FlatStyle = FlatStyle.Flat
+        self.talk.Click += self.voice.toggle
+        box = add(Panel(), 88, 247, 184, 44)
         box.BackColor = color("#FFFFFF")
         box.Padding = Padding(px(10), px(10), px(10), 0)
         self.input = TextBox()
@@ -114,13 +127,14 @@ class QuickChat:
         self.retry.Tick += lambda *_: self.post("open")
         self.controls()
 
-    def post(self, action):
+    def post(self, action, spoken=False):
         if self.web.CoreWebView2 is None:
             return
         self.web.CoreWebView2.PostWebMessageAsJson(
             json.dumps(
                 {
                     "channel": "boba-quick",
+                    "spoken": spoken,
                     "action": action,
                     "session": self.session,
                     "context": self.context,
@@ -130,7 +144,13 @@ class QuickChat:
         )
 
     def controls(self):
-        self.input.ReadOnly = self.pending or self.blocked
+        active = bool(self.voice.active)
+        self.talk.Text = "Cancel" if active else "Talk"
+        self.talk.Enabled = active or not (
+            self.pending or self.blocked or self.input.Text
+        )
+        self.input.ReadOnly = self.pending or self.blocked or active
+        self.screen.Enabled = not self.input.ReadOnly and len(self.input.Text) < 2950
         self.button.Enabled = not self.input.ReadOnly and bool(self.input.Text.strip())
 
     def open(self, *_):
@@ -159,6 +179,7 @@ class QuickChat:
         self.input.Focus()
 
     def hide(self):
+        self.voice.cancel()
         self.retry.Stop()
         self.form.Hide()
         self.log.Clear()
@@ -167,6 +188,7 @@ class QuickChat:
             self.post("close")
 
     def reset(self):
+        self.voice.cancel()
         self.retry.Stop()
         self.session += 1
         self.version = -1
@@ -178,13 +200,20 @@ class QuickChat:
         self.log.Clear()
         self.controls()
 
-    def send(self, *_):
+    def inspect(self, *_):
+        if not self.screen.Enabled:
+            return
+        question = self.input.Text.strip() or "What do you see?"
+        self.input.Text = "Look at my screen. " + question
+        self.send()
+
+    def send(self, *_, spoken=False):
         if not self.button.Enabled:
             return
         self.pending = True
         self.controls()
         self.status.Text = "Thinking…"
-        self.post("send")
+        self.post("send", spoken)
 
     def sync(self, state):
         if state["session"] != self.session or state["version"] <= self.version:
@@ -199,10 +228,13 @@ class QuickChat:
                 self.post("close")
         if self.context != state["context"] and not self.pending:
             self.input.Clear()
+        if self.context != state["context"] or state["blocked"]:
+            self.voice.cancel()
         self.context = state["context"]
         self.blocked = state["blocked"]
         self.controls()
-        self.status.Text = state["label"]
+        if not self.voice.active:
+            self.status.Text = state["label"]
         if not self.form.Visible:
             return
         history = state["history"]

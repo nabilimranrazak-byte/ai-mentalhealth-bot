@@ -23,7 +23,7 @@ import Voice from "./Voice";
 import "./style.css";
 import Companion from "./Companion";
 import { useQuickChat } from "./useQuickChat";
-import { openTool, useReminders } from "./desktopActions";
+import { desktopToken, openTool, useReminders } from "./desktopActions";
 
 const modes = [
   ["Companion", MessageCircle, "Just chat", "What’s on your mind?"],
@@ -363,7 +363,7 @@ function App() {
     mode: modes[mode][0],
     model,
     excluded: !!excluded,
-    send: (message) => submit(message, true),
+    send: (message, spoken) => submit(message, true, spoken),
   });
   if (!ready) return null;
   if (!email) return <Login enter={enter} />;
@@ -387,13 +387,13 @@ function App() {
   async function send() {
     await submit(draft, false);
   }
-  async function submit(message: string, quick: boolean) {
+  async function submit(message: string, quick: boolean, spoken = false) {
     if (busy || !message.trim()) return "Please wait and try again.";
     wait(true);
     error("");
     try {
       petSignal("thinking");
-      const launched = await openTool(message);
+      const launched = !spoken && (await openTool(message));
       if (launched) {
         show([
           ...entries,
@@ -405,6 +405,8 @@ function App() {
         return "";
       }
       const r = await api("/chat/text", {
+        desktop_token: await desktopToken(),
+        spoken,
         message,
         mode: modes[mode][0],
         model,
