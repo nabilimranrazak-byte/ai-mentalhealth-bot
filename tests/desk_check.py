@@ -38,7 +38,7 @@ try:
 
         p.click(".pet")
         assert "Purr" in p.inner_text(".deskHero")
-        p.click(".deskTabs button:last-child")
+        p.locator(".deskTabs").get_by_text("Chat", exact=True).click()
         p.fill(".chatLine input", "Hello")
         p.click(".chatLine button")
         p.wait_for_function(
@@ -100,6 +100,54 @@ try:
 
         p.click('[aria-label="Close desk buddy"]')
         assert p.evaluate("document.body.scrollWidth <= innerWidth")
+        assert not p.locator(".checkCard").count()
+
+        def advance(seconds):
+            p.evaluate("""seconds => {
+                const before = Date.now;
+                Date.now = () => before() + seconds * 1000;
+                document.dispatchEvent(new Event("visibilitychange"));
+            }""", seconds)
+
+        p.click(".deskButton")
+        p.get_by_text("Check-ins", exact=True).click()
+        p.get_by_text("30 min", exact=True).click()
+        p.get_by_text("Focus", exact=True).click()
+        p.get_by_text("50 min", exact=True).click()
+        p.fill(".deskTask", "Review Python")
+        p.click(".startTimer")
+        advance(1850)
+        p.wait_for_function("document.querySelector('.digits').innerText.startsWith('19:')")
+        assert not p.locator(".checkCard").count()
+        p.click('[aria-label="Close desk buddy"]')
+        p.fill("main textarea", "Unsent note")
+        advance(1200)
+        p.wait_for_selector("text=Done!", state="attached")
+        assert not p.locator(".checkCard").count()
+        p.fill("main textarea", "")
+        p.wait_for_selector(".checkPopup")
+        assert "Review Python" in p.inner_text(".checkPopup")
+        assert p.evaluate("document.body.scrollWidth <= innerWidth")
+        p.click("text=In 15 min")
+        advance(850)
+        p.wait_for_timeout(100)
+        assert not p.locator(".checkCard").count()
+        advance(60)
+        p.click(".checkPopup button:first-child")
+        assert "Review Python" in p.input_value(".chatLine input")
+        p.fill(".chatLine input", "")
+        p.get_by_text("Check-ins", exact=True).click()
+        p.get_by_text("Focus", exact=True).click()
+        advance(1810)
+        p.wait_for_selector(".checkCard")
+        assert "Review Python" not in p.inner_text(".checkCard")
+        p.get_by_text("Dismiss", exact=True).click()
+        p.get_by_text("Check-ins", exact=True).click()
+        p.get_by_text("Off", exact=True).click()
+        p.click('[aria-label="Close desk buddy"]')
+        advance(3700)
+        p.wait_for_timeout(100)
+        assert not p.locator(".checkCard").count()
         print("PASS", flush=True)
         b.close()
 finally:

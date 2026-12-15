@@ -12,6 +12,12 @@ Choose **Float** to keep BOBA above other windows on browsers that support Docum
 
 Closing the panel keeps the timer running. The timer and daily focus count are saved per account in this browser when local storage is available. They do not sync between devices. Reloading clears the task label. Breaks do not count as focus sessions.
 
+### Optional check-ins
+
+Open **Desk buddy → Check-ins**. Choose **After sessions** for focus and break endings, or choose **30 min** or **60 min** to add periodic prompts. The default is **Off**. The schedule and snooze setting are saved in this browser per account. Keep BOBA open for in-app prompts.
+
+BOBA waits during active or paused timers, while you have a draft, and while a reply is in progress. Choose **In 15 min** to snooze, **Dismiss** to skip, or **Let’s chat** to prepare an editable draft. The prompts use local templates based on your mode or current session. Your focus goal may appear in the prompt and draft. Only sending the draft adds it to your conversation.
+
 To run the browser check after building the frontend, install Chrome and the Python package `playwright` in the backend environment. Run `python tests/desk_check.py` from the repository root. The check uses a temporary database and demo chat.
 
 ## Talk to BOBA

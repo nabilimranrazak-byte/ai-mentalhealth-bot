@@ -14,6 +14,7 @@ import {
   Coffee,
 } from "lucide-react";
 import "./companion.css";
+import { frequencies, promptFor, useCheckIns } from "./checkIns";
 type Props = {
   account: string;
   model: string;
@@ -96,7 +97,7 @@ export default function Companion(p: Props) {
   const [s, set] = useState(() => restore(key)),
     [now, time] = useState(Date.now);
   const [visible, show] = useState(false),
-    [chat, tab] = useState(false),
+    [view, tab] = useState("Focus"),
     [task, label] = useState(""),
     [pet, pat] = useState(0);
   const [win, move] = useState<Window | null>(null),
@@ -112,6 +113,7 @@ export default function Companion(p: Props) {
       };
     }
   ).documentPictureInPicture;
+  const chat = view === "Chat";
   const running = !!s.end,
     rest = s.minutes === 5,
     paused = !running && !s.done && s.left < s.minutes * 60;
@@ -125,7 +127,7 @@ export default function Companion(p: Props) {
       time(t);
       set((old) => tick(old, t));
     };
-    const id = window.setInterval(update, running ? 500 : 30000);
+    const id = window.setInterval(update, running ? 500 : 5000);
     document.addEventListener("visibilitychange", update);
     return () => {
       clearInterval(id);
@@ -213,6 +215,47 @@ export default function Companion(p: Props) {
             : "What are we working on?";
   const face =
     pet || s.done ? "happy" : p.busy ? "thinking" : chat ? "listening" : "idle";
+  const checks = useCheckIns(p.account, now, s.end, s.done);
+  const [question, suggestion] = promptFor(
+    p.mode,
+    task.trim(),
+    checks.session && s.done,
+    rest,
+  );
+  const offer =
+    checks.ready &&
+    !running &&
+    !paused &&
+    !p.busy &&
+    !p.blocked &&
+    !p.draft &&
+    !(visible && view === "Check-ins");
+  const card = offer && (
+    <div
+      className={visible ? "checkCard" : "checkCard checkPopup"}
+      role="region"
+      aria-label="BOBA check-in"
+    >
+      <div role="status">
+        <Mascot face="happy" floating={!!win} />
+        <strong>{question}</strong>
+      </div>
+      <div className="checkActions">
+        <button
+          onClick={() => {
+            checks.dismiss();
+            p.write(suggestion);
+            tab("Chat");
+            show(true);
+          }}
+        >
+          Let’s chat
+        </button>
+        <button onClick={checks.later}>In 15 min</button>
+        <button onClick={checks.dismiss}>Dismiss</button>
+      </div>
+    </div>
+  );
   const panel = (
     <section className="desk" aria-label="BOBA desk buddy">
       <div className="deskTop">
@@ -237,26 +280,60 @@ export default function Companion(p: Props) {
         </button>
       </div>
       {failed && <small>Pop-out unavailable. Use this panel instead.</small>}
-      <div className="deskHero">
-        <button
-          className="pet"
-          aria-label="Pet BOBA"
-          onClick={() => pat((n) => n + 1)}
-        >
-          <Sparkles size={21} />
-          <Mascot face={face} floating={!!win} />
-        </button>
-        <div role="status">{message}</div>
-      </div>
+      {card || (
+        <div className="deskHero">
+          <button
+            className="pet"
+            aria-label="Pet BOBA"
+            onClick={() => pat((n) => n + 1)}
+          >
+            <Sparkles size={21} />
+            <Mascot face={face} floating={!!win} />
+          </button>
+          <div role="status">{message}</div>
+        </div>
+      )}
       <div className="deskTabs">
-        <button aria-pressed={!chat} onClick={() => tab(false)}>
-          Focus
-        </button>
-        <button aria-pressed={chat} onClick={() => tab(true)}>
-          Chat
-        </button>
+        {["Focus", "Chat", "Check-ins"].map((name) => (
+          <button
+            key={name}
+            aria-pressed={view === name}
+            onClick={() => tab(name)}
+          >
+            {name}
+          </button>
+        ))}
       </div>
-      {chat ? (
+      {view === "Check-ins" ? (
+        <div className="checkSettings">
+          <strong>When should I check in?</strong>
+          <div className="choices">
+            {frequencies.map((name) => (
+              <button
+                key={name}
+                aria-pressed={checks.frequency === name}
+                onClick={() => checks.select(name)}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
+          <small>
+            Timed check-ins also appear after focus sessions and breaks. I’ll
+            wait while your timer is active or you’re writing.
+          </small>
+          <small>Local prompts only. You decide what to send.</small>
+          {checks.frequency !== "Off" && (
+            <div className="choices">
+              {checks.snoozed && !checks.ready ? (
+                <button onClick={checks.dismiss}>Cancel snooze</button>
+              ) : (
+                <button onClick={checks.later}>Snooze 15 min</button>
+              )}
+            </div>
+          )}
+        </div>
+      ) : chat ? (
         <div className="quickChat">
           <small>
             {p.mode} · {p.model === "demo" ? "Scripted demo" : p.model}
@@ -363,6 +440,7 @@ export default function Companion(p: Props) {
           {running || paused ? clock : s.done ? "Done!" : "Desk buddy"}
         </span>
       </button>
+      {!visible && card && createPortal(card, document.body)}
       {visible &&
         (win ? (
           createPortal(panel, win.document.body)

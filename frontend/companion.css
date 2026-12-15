@@ -244,3 +244,67 @@
     height: 96px;
   }
 }
+.checkSettings {
+  display: grid;
+  gap: 14px;
+  line-height: 1.45;
+}
+.checkSettings .choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.checkSettings .choices button:only-child {
+  grid-column: 1/-1;
+}
+.checkCard {
+  background: #fff1dd;
+  padding: 14px;
+  border-radius: 18px;
+  color: #593724;
+  font:
+    15px "Segoe UI",
+    sans-serif;
+}
+.checkPopup {
+  position: fixed;
+  right: 16px;
+  bottom: 110px;
+  width: min(340px, calc(100vw - 32px));
+  box-sizing: border-box;
+  z-index: 3;
+  box-shadow: 0 8px 36px #51341c26;
+  border: 1px solid #efd4b6;
+}
+.checkCard [role="status"],
+.checkActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+}
+.checkCard strong {
+  font:
+    600 18px Georgia,
+    serif;
+  overflow-wrap: anywhere;
+}
+.checkCard img {
+  width: 64px;
+}
+.checkActions {
+  margin-top: 10px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.checkActions button {
+  padding: 8px 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #78422d;
+  border-radius: 10px;
+}
+.checkActions button:first-child {
+  background: #985036;
+  color: white;
+  padding-inline: 12px;
+}
