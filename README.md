@@ -46,6 +46,19 @@ Restart the app after updating. Build the frontend again if using an existing ch
 
 ## Run on Windows
 
+### BOBA Desktop
+
+With Python 3.11, Node.js 22, npm and the Microsoft Edge WebView2 Runtime installed, double-click **Start BOBA Desktop.cmd**. The launcher sets up the local environment and builds the interface on first use. It opens a Windows application using pywebview and WebView2. No external browser tab is needed. This source build still needs the project folder and its dependencies.
+
+* Sign in with your existing local profile. The desktop launcher uses the same backend database as the browser launcher in this checkout. Sign-in cookies, timers and check-in preferences are separate in the local `.desktop-profile` folder. Keep that folder private.
+* Select **Desk buddy → Pin on top** for a compact window. Drag its title bar to move it. **Expand** restores the previous window size.
+* Closing the Windows window hides BOBA. Double-click the cat in the notification area to reopen it. Right-click the icon and select **Quit BOBA** to stop the window and local server. In-app check-ins stay inside BOBA while hidden.
+* The desktop server listens on 127.0.0.1 port 8765. If the port is busy, check the tray for an existing instance. For diagnostic output run `.venv\Scripts\python BOBA\desktop.py` from the project root.
+
+After changing frontend code, run `npm --prefix frontend run build` and restart BOBA. To check the Windows host, run `.venv\Scripts\python tests\desktop_check.py` after setup. It opens a temporary profile, tests pinning and tray actions, then quits.
+
+### Browser version
+
 Install Python 3.11 and Node.js 22 with npm. Double-click **Start BOBA.cmd**. First launch installs dependencies and builds the UI. Keep the terminal open while using [BOBA](http://127.0.0.1:8000). Press Ctrl+C to stop. If installation is interrupted, use the commands below.
 
 Create a local profile with a fictional address such as student@example.com and a unique password. There is no verification email. Sign in again after 24 hours. The scripted demo uses preset responses and requires no model.

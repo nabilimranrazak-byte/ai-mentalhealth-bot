@@ -102,6 +102,19 @@ export default function Companion(p: Props) {
     [pet, pat] = useState(0);
   const [win, move] = useState<Window | null>(null),
     [failed, fail] = useState(false);
+  const desktop = (
+    window as Window & {
+      pywebview?: { api?: { compact?: (enabled: boolean) => Promise<void> } };
+    }
+  ).pywebview?.api?.compact;
+  const [pinned, pin] = useState(false);
+  useEffect(() => {
+    if (!desktop || !visible || !pinned) return;
+    void desktop(true);
+    return () => {
+      void desktop(false);
+    };
+  }, [desktop, visible, pinned]);
   const modal = useRef<HTMLDialogElement>(null);
   const pip = (
     window as Window & {
@@ -263,7 +276,12 @@ export default function Companion(p: Props) {
           <PawPrint size={18} />
           Desk buddy
         </span>
-        {pip && (
+        {desktop && (
+          <button onClick={() => pin(!pinned)}>
+            {pinned ? "Expand" : "Pin on top"}
+          </button>
+        )}
+        {!desktop && pip && (
           <button onClick={() => (win ? move(null) : float())}>
             {win ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
             {win ? "Dock" : "Float"}
@@ -272,6 +290,7 @@ export default function Companion(p: Props) {
         <button
           aria-label="Close desk buddy"
           onClick={() => {
+            pin(false);
             show(false);
             move(null);
           }}
@@ -448,7 +467,10 @@ export default function Companion(p: Props) {
           <dialog
             ref={modal}
             className="deskDialog"
-            onCancel={() => show(false)}
+            onCancel={() => {
+              pin(false);
+              show(false);
+            }}
           >
             {panel}
           </dialog>
