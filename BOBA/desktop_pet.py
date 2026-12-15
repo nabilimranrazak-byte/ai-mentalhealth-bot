@@ -1,10 +1,13 @@
 """A per-pixel alpha Windows pet. All callbacks run on the WinForms UI thread."""
 
 import ctypes as c
+import json
 import time
 from ctypes import wintypes as w
 
 from pet_art import frame
+from pet_bubble import bubble_image
+from pet_motion import Motion
 
 user = c.WinDLL("user32", use_last_error=True)
 gdi = c.WinDLL("gdi32", use_last_error=True)
@@ -82,7 +85,7 @@ class Surface:
 
 
 class DesktopPet:
-    def __init__(self, owner, reopen, menu):
+    def __init__(self, owner, reopen, menu, profile):
         from System.Drawing import Point, Size
         from System.Windows.Forms import (
             CloseReason,
@@ -105,8 +108,24 @@ class DesktopPet:
         area = Screen.FromControl(owner).WorkingArea
         n = min(440, round(214 * owner.DeviceDpi / 96))
         f.ClientSize = Size(n, n)
-        f.Location = Point(area.Right - n - 35, area.Bottom - n - 12)
+        f.Location = Point(area.Right - n - 35, area.Bottom - n)
         self.surface = Surface(f.Handle.ToInt64(), n)
+        self.motion = Motion(f, n)
+        self.face = "idle"
+        self.until = 0
+        self.message = ""
+        self.bubbles = True
+        self.bubble_key = None
+        self.bubble = b = Form()
+        b.FormBorderStyle = getattr(FormBorderStyle, "None")
+        b.StartPosition = FormStartPosition.Manual
+        b.ShowInTaskbar = False
+        b.TopMost = True
+        self.width = round(n * 1.32)
+        b.ClientSize = Size(self.width, self.width)
+        bh = b.Handle.ToInt64()
+        self.preview = Surface(bh, self.width)
+        set_style(bh, -20, get_style(bh, -20) | 0x20)
         self.timer = Timer()
         self.timer.Interval = 50
         self.down = None
@@ -121,8 +140,40 @@ class DesktopPet:
                 max(-1, min(1, d / (n * 1.5)))
                 for d in (pos.X - f.Left - n / 2, pos.Y - f.Top - n / 2)
             )
-            sleeping = now - self.last_touch > 90 and self.down is None
-            self.timer.Interval = 130 if sleeping else 50
+            sleeping = (now - self.last_touch) % 135 > 90 and self.down is None
+            if now >= self.until and (self.face != "idle" or self.message):
+                self.react("idle", "")
+            area = Screen.FromControl(f).WorkingArea
+            if not self.down:
+                self.motion.step(
+                    now,
+                    area,
+                    now < self.until or now - self.pet_time < 2 or menu.Visible,
+                    sleeping,
+                )
+            if self.message and self.bubbles:
+                width = self.width
+                left = max(
+                    area.Left, min(area.Right - width, f.Left + (n - width) // 2)
+                )
+                below = f.Top - area.Top < width * 0.53
+                top = (
+                    f.Top + round(n * 0.89)
+                    if below
+                    else f.Top + round(n * 0.16) - width
+                )
+                tip = (f.Left + n / 2 - left) / width
+                key = (self.message, below, round(tip, 2))
+                if self.bubble_key != key:
+                    self.preview.paint(bubble_image(self.message, width, below, tip))
+                    self.bubble_key = key
+                if (left, top) != (b.Left, b.Top):
+                    b.Location = Point(left, top)
+                if not b.Visible:
+                    b.Show()
+            elif b.Visible:
+                b.Hide()
+            self.timer.Interval = 130 if sleeping and not self.motion.jump else 50
             self.surface.paint(
                 frame(
                     now - self.started,
@@ -130,7 +181,9 @@ class DesktopPet:
                     gaze,
                     now - self.pet_time,
                     sleeping,
-                    self.dragged,
+                    self.dragged or bool(self.motion.jump),
+                    self.motion.direction,
+                    self.face,
                 )
             )
 
@@ -138,6 +191,7 @@ class DesktopPet:
             if e.Button != MouseButtons.Left:
                 return
             self.last_touch = time.monotonic()
+            self.motion.stop()
             self.down = (f.PointToScreen(e.Location), f.Location)
             f.Capture = True
 
@@ -172,6 +226,8 @@ class DesktopPet:
 
         def toggle(*_):
             if f.Visible:
+                self.react("idle", "")
+                self.motion.stop()
                 f.Hide()
                 self.timer.Stop()
                 item.Text = "Show desktop pet"
@@ -197,9 +253,65 @@ class DesktopPet:
         self.timer.Tick += tick
         item = menu.Items.Add("Show desktop pet")
         item.Click += toggle
+        config = profile / "pet-settings.json"
+        try:
+            saved = json.loads(config.read_text())
+            if not isinstance(saved, dict):
+                saved = {}
+        except (ValueError, OSError):
+            saved = {}
+
+        def option(text, callback):
+            entry = menu.Items.Add(text)
+            entry.CheckOnClick = True
+            entry.Checked = saved.get(text) is not False
+            if not entry.Checked:
+                callback(False)
+
+            def apply(*_):
+                callback(entry.Checked)
+                saved[text] = entry.Checked
+                try:
+                    config.write_text(json.dumps(saved))
+                except OSError:
+                    pass
+
+            entry.Click += apply
+
+        def walking(enabled):
+            self.motion.walk = enabled
+            self.motion.target = None
+            self.motion.next_move = time.monotonic() + 3
+
+        def previews(enabled):
+            self.bubbles = enabled
+            self.react("idle", "")
+
+        option("Walk around", walking)
+        option("Sit on windows", lambda enabled: setattr(self.motion, "perch", enabled))
+        option("Show reply bubbles", previews)
         toggle()
+
+    def react(self, face, message):
+        if face not in ("thinking", "warm", "celebrate", "gentle", "curious", "idle"):
+            return
+        now = time.monotonic()
+        self.face = face
+        self.message = message.strip() if self.bubbles and self.form.Visible else ""
+        self.until = now + (
+            185 if face == "thinking" else 12 if message or face != "idle" else 0
+        )
+        if not self.message:
+            self.bubble.Hide()
+            self.bubble_key = None
+        if face != "idle" or message:
+            self.last_touch = now
+        if face in ("celebrate", "warm"):
+            self.pet_time = now
 
     def close(self):
         self.timer.Dispose()
+        self.preview.close()
+        self.bubble.Dispose()
         self.surface.close()
         self.form.Dispose()

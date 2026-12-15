@@ -34,7 +34,9 @@ Audio is processed in memory on localhost. Transcripts and replies are saved lik
 
 ## Phase 2 · Memory and personality
 
-Open **Memory & style** to choose Balanced, Playful, Calm or Direct and set a nickname. Enable **Remember across chats** and save. Pick an Ollama model, tell BOBA a fictional detail, then open New chat and ask about it. Expand **Earlier chats consulted** to see source conversations. The scripted demo does not use memory.
+Open **Memory & style** to choose Balanced, Playful, Calm, Direct or Adaptive and set a nickname. Enable **Remember across chats** and save. Pick an Ollama model, tell BOBA a fictional detail, then open New chat and ask about it. Expand **Earlier chats consulted** to see source conversations. The scripted demo does not use memory.
+
+To try **Adaptive**, enable **Remember across chats**, choose Adaptive and save. With a local model selected, repeatedly ask for short answers or concrete examples. The next responses show the selected style under each message. BOBA weights the latest five eligible user turns twice and uses up to 20 eligible turns among the last 80. Repeated cues can shift the style to Direct, Playful, Calm or Teacher. The default is Balanced. Excluding or deleting chats changes future decisions. Choose any fixed style to stop adapting. The app adjusts instructions to the local model without changing model weights.
 
 For semantic memory run \`ollama pull all-minilm\` once (about 45 MB). Keep a chat model like Llama 3.2 selected. BOBA automatically combines local 384-dimensional embeddings with keyword matches and simple English/Malay aliases. For example, try “I commute to university by bicycle every day.” In a new chat ask “How do I travel to campus?” Look for **Matched by meaning** under the reply. English paraphrases work best.
 
@@ -57,7 +59,17 @@ With Python 3.11, Node.js 22, npm and the Microsoft Edge WebView2 Runtime instal
 * Closing the Windows window hides BOBA. Double-click the cat in the notification area to reopen it. Right-click the icon and select **Quit BOBA** to stop the window and local server. In-app check-ins stay inside BOBA while hidden.
 * The desktop server listens on 127.0.0.1 port 8765. If the port is busy, check the tray for an existing instance. For diagnostic output run `.venv\Scripts\python BOBA\desktop.py` from the project root.
 
-After changing frontend code, run `npm --prefix frontend run build` and restart BOBA. To check the Windows host, run `.venv\Scripts\python tests\desktop_check.py` after setup. It opens a temporary profile, tests pinning and tray actions, then quits.
+#### Pet controls
+
+Right-click BOBA or its tray icon. Three switches are on by default and saved locally for this desktop installation.
+
+* **Walk around** lets BOBA take short walks along the bottom of the current display. Dragging interrupts movement. BOBA alternates between 90 seconds awake and 45 seconds resting when undisturbed.
+* **Sit on windows** lets BOBA jump onto the active window when it is wide enough and there is room above it. Try moving a restored window down by about 220 pixels and waiting up to 30 seconds. BOBA follows the window and hops off if it closes or loses its ledge. This uses window geometry only.
+* **Show reply bubbles** previews the latest assistant reply for 12 seconds, up to four lines. Turn this off before sharing your screen. Full replies remain in chat. Scripted replies carry a demo label. Excluded chats and private support replies do not show previews.
+
+The pet shows thinking dots while waiting for text replies. Reactions use simple English and Malay cues, emoji and conversation mode. Try “I passed my exam!” or “I feel stressed”. These cues can misread sarcasm or complex feelings.
+
+After changing frontend code, run `npm --prefix frontend run build` and restart BOBA. To check the Windows host, run `.venv\Scripts\python tests\desktop_check.py` after setup. It opens a temporary profile, tests walking, perching, bubbles, pinning and tray actions, then quits. Add `--live` to exercise an installed llama3.2:latest model.
 
 ### Browser version
 
@@ -98,4 +110,4 @@ The benchmark sends a fictional SQL study prompt to three local models. One run 
 
 This Phase 2 prototype builds on Nabil Imran's university project. Codex assisted with the React frontend, local inference, session handling and tests. The original FastAPI data models remain. Chat, mood and history routes use cookie sessions instead of accepting a user ID. The old unauthenticated user router, xAI and automatic profile extraction are inactive. Back up any existing database before testing. Start with a fresh SQLite database.
 
-Chats, moods and profile data are stored locally in BOBA/boba.db without disk encryption. Use fictional data. Keep this prototype on localhost. It is not a medical or emergency service. A phone-sized browser layout is included. Native desktop overlays, cross-device sync and long-term memory are later work.
+Chats, moods and profile data are stored locally in BOBA/boba.db without disk encryption. Use fictional data. Keep this prototype on localhost. It is not a medical or emergency service. A phone-sized browser layout is included. Cross-device sync is still planned.

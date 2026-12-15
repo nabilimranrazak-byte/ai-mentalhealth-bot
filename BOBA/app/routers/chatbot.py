@@ -6,6 +6,7 @@ from ..db import get_db
 from ..models import Conversation, Message, CompanionSettings
 from ..services.recall import retrieve
 from ..services import local, semantic
+from ..services.personality import learned_tone, reaction
 from .auth import current
 
 router = APIRouter(prefix="/chat")
@@ -82,6 +83,7 @@ def messages(cid: int, db: Session = Depends(get_db), user=Depends(current)):
             role=m.role,
             content=m.content,
             source=(m.annotations or {}).get("source"),
+            active_style=(m.annotations or {}).get("active_style"),
             references=(m.annotations or {}).get("references", []),
             semantic_match=(m.annotations or {}).get("semantic_match", False),
         )
@@ -99,7 +101,7 @@ def remove(cid: int, db: Session = Depends(get_db), user=Depends(current)):
 
 class Preferences(BaseModel):
     recall: bool = False
-    tone: Literal["Balanced", "Playful", "Calm", "Direct"] = "Balanced"
+    tone: Literal["Balanced", "Playful", "Calm", "Direct", "Adaptive"] = "Balanced"
     nickname: str = Field(default="", max_length=40)
     notes: str = Field(default="", max_length=600)
 
@@ -166,6 +168,7 @@ async def chat_text(data: Turn, db: Session = Depends(get_db), user=Depends(curr
         .all()[::-1]
     )
     preferences_data = preferences(db, user)
+    adaptive = preferences_data.tone == "Adaptive"
     references = []
     semantic_match = False
     private = _is_crisis_like(prompt)
@@ -176,6 +179,14 @@ async def chat_text(data: Turn, db: Session = Depends(get_db), user=Depends(curr
         hits = []
         if conv and (conv.meta or {}).get("excluded"):
             preferences_data.recall = False
+        if preferences_data.tone == "Adaptive":
+            preferences_data = preferences_data.model_copy(
+                update={
+                    "tone": learned_tone(db, uid)
+                    if preferences_data.recall
+                    else "Balanced"
+                }
+            )
         if preferences_data.recall and data.model != "demo":
             hits = await retrieve(db, uid, data.conversation_id, prompt)
             semantic_match = any(h["semantic"] for h in hits)
@@ -190,6 +201,11 @@ async def chat_text(data: Turn, db: Session = Depends(get_db), user=Depends(curr
             **({"spoken": True} if data.spoken else {}),
         )
         source = data.model
+    style = (
+        preferences_data.tone
+        if adaptive and not private and data.model != "demo"
+        else None
+    )
     if conv is None:
         conv = Conversation(user_id_fk=uid, meta={"title": prompt[:54]})
         db.add(conv)
@@ -211,6 +227,7 @@ async def chat_text(data: Turn, db: Session = Depends(get_db), user=Depends(curr
                     "semantic_match": semantic_match,
                     "source": source,
                     "mode": data.mode,
+                    "active_style": style,
                 },
             ),
         ]
@@ -220,6 +237,10 @@ async def chat_text(data: Turn, db: Session = Depends(get_db), user=Depends(curr
         semantic_match=semantic_match,
         references=references,
         reply=reply,
+        pet_reaction=None
+        if private or (conv.meta or {}).get("excluded")
+        else reaction(prompt, data.mode),
+        active_style=style,
         source=source,
         conversation_id=conv.id,
     )

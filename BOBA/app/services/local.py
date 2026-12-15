@@ -7,6 +7,7 @@ from ..settings import settings
 import json
 
 TONES = {
+    "Teacher": "Use a concrete example when explaining an idea. Break complex tasks into small steps. Respect requests for a short answer.",
     "Balanced": "Friendly and grounded. Use a little wit when it fits.",
     "Playful": "Be lightly mischievous. A tiny cat joke is fine occasionally, never when someone is hurting.",
     "Calm": "Unhurried and gentle. Leave space. Use plain words and no exclamation marks.",

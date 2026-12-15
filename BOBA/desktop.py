@@ -14,7 +14,7 @@ import webview
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def install_tray(form):
+def install_tray(form, profile):
     from System.Drawing import Bitmap, Icon, Size
     from System.Windows.Forms import (
         CloseReason,
@@ -71,7 +71,7 @@ def install_tray(form):
     menu.Items.Add("Quit BOBA").Click += quit_app
     from desktop_pet import DesktopPet
 
-    pet = DesktopPet(form, reopen, menu)
+    pet = DesktopPet(form, reopen, menu, profile)
     tray.ContextMenuStrip = menu
     tray.DoubleClick += reopen
     form.FormClosing += closing
@@ -138,16 +138,27 @@ def desktop(profile, port=8765, test=None):
 
                 window.native.Invoke(Action(change))
 
-            window.expose(compact)
+            tray = []
+
+            def react_pet(face, message):
+                from System import Action
+
+                if tray and isinstance(face, str) and isinstance(message, str):
+                    window.native.Invoke(
+                        Action(lambda: tray[0][1].react(face, message[:320]))
+                    )
+
+            window.expose(compact, react_pet)
 
             def start():
                 window.events.shown.wait()
                 from System import Action
 
-                tray = []
                 try:
                     window.native.Invoke(
-                        Action(lambda: tray.append(install_tray(window.native)))
+                        Action(
+                            lambda: tray.append(install_tray(window.native, profile))
+                        )
                     )
                     if test:
                         test(window, *tray[0])

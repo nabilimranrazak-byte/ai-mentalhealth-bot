@@ -258,3 +258,53 @@ def test_voice_selection(pair, monkeypatch):
         == 422
     )
     assert a.post("/voice/speak", json={"text": "Hi", "speed": 2}).status_code == 422
+
+
+def test_adaptive_style_and_pet_privacy(pair, monkeypatch):
+    a, b = pair
+
+    async def respond(model, mode, prompt, history, prefs, hits):
+        return local.build_messages(mode, prompt, history, prefs, hits)[0]["content"]
+
+    async def no_hits(*args):
+        return []
+
+    monkeypatch.setattr(local, "respond", respond)
+    monkeypatch.setattr("app.routers.chatbot.retrieve", no_hits)
+    for c in (a, b):
+        assert (
+            c.put(
+                "/chat/preferences", json={"tone": "Adaptive", "recall": True}
+            ).status_code
+            == 200
+        )
+
+    def ask(text, client=a, cid=None):
+        return client.post(
+            "/chat/text",
+            json={"model": "test", "message": text, "conversation_id": cid},
+        ).json()
+
+    first = ask("Please keep it short.")
+    assert first["active_style"] == "Balanced"
+    assert ask("Just the answer please")["active_style"] == "Balanced"
+    assert "Get to the point" in ask("Thanks!")["reply"]
+    assert ask("Hello", b)["active_style"] == "Balanced"
+    path = "/chat/history/" + str(first["conversation_id"])
+    a.put(path + "/privacy", json={"excluded": True})
+    assert ask("Hi")["active_style"] == "Balanced"
+    assert ask("I passed!", cid=first["conversation_id"])["pet_reaction"] is None
+    a.put(path + "/privacy", json={"excluded": False})
+    assert ask("Hello")["active_style"] == "Direct"
+    a.delete(path)
+    assert ask("Hello")["active_style"] == "Balanced"
+    assert ask("I want to die")["pet_reaction"] is None
+    assert ask("I am stressed")["pet_reaction"] == "gentle"
+    assert ask("I passed!")["pet_reaction"] == "celebrate"
+    assert ask("Terima kasih")["pet_reaction"] == "warm"
+    assert ask("Why?")["pet_reaction"] == "curious"
+    ask("Please explain with examples")
+    ask("Can you give an example?")
+    assert ask("Hello")["active_style"] == "Teacher"
+    a.put("/chat/preferences", json={"tone": "Adaptive", "recall": False})
+    assert ask("Hello")["active_style"] == "Balanced"

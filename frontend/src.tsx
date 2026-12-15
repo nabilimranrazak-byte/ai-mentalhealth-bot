@@ -30,6 +30,7 @@ const modes = [
   ["Listen", Headphones, "Talk it out", "I’m all ears."],
 ] as const;
 type Entry = {
+  active_style?: string;
   references?: number[];
   semantic_match?: boolean;
   role: string;
@@ -149,6 +150,28 @@ function Login({ enter }: { enter: (email: string) => void }) {
   );
 }
 
+function petSignal(face = "idle", message = "") {
+  const host = window as Window & {
+    pywebview?: {
+      api?: { react_pet?: (face: string, message: string) => Promise<void> };
+    };
+  };
+  void host.pywebview?.api
+    ?.react_pet?.(face, message.slice(0, 320))
+    .catch(() => {});
+}
+function petReply(result: {
+  pet_reaction?: string;
+  reply: string;
+  source: string;
+}) {
+  if (!result.pet_reaction) return petSignal();
+  petSignal(
+    result.pet_reaction,
+    (result.source === "demo" ? "Demo · " : "") + result.reply,
+  );
+}
+
 type Prefs = { recall: boolean; nickname: string; notes: string; tone: string };
 function Preferences({
   initial,
@@ -207,7 +230,7 @@ function Preferences({
             value={p.tone}
             onChange={(e) => set({ ...p, tone: e.target.value })}
           >
-            {["Balanced", "Playful", "Calm", "Direct"].map((t) => (
+            {["Balanced", "Playful", "Calm", "Direct", "Adaptive"].map((t) => (
               <option key={t}>{t}</option>
             ))}
           </select>
@@ -220,6 +243,13 @@ function Preferences({
           />
           Remember across chats
         </label>
+        {p.tone === "Adaptive" && (
+          <p>
+            {p.recall
+              ? "BOBA adjusts to repeated cues in recent chats, such as requests for examples, shorter answers or a gentler tone. Choose a fixed style to stop adapting."
+              : "Enable memory to adapt. Otherwise BOBA uses Balanced."}
+          </p>
+        )}
         <p>
           Search earlier chats by meaning with local All-MiniLM, or by keyword
           if unavailable. BOBA can also use your saved notes. Mood check-ins
@@ -307,6 +337,7 @@ function App() {
   if (!email) return <Login enter={enter} />;
   async function change(cid: number | null) {
     if (busy) return;
+    petSignal();
     wait(true);
     error("");
     try {
@@ -326,12 +357,14 @@ function App() {
     wait(true);
     error("");
     try {
+      petSignal("thinking");
       const r = await api("/chat/text", {
         message: draft,
         mode: modes[mode][0],
         model,
         conversation_id: id,
       });
+      petReply(r);
       show([
         ...entries,
         { role: "user", content: draft },
@@ -339,6 +372,7 @@ function App() {
           role: "assistant",
           content: r.reply,
           source: r.source,
+          active_style: r.active_style,
           references: r.references,
           semantic_match: r.semantic_match,
         },
@@ -347,6 +381,7 @@ function App() {
       write("");
       await load();
     } catch (e) {
+      petSignal();
       error(String(e));
     } finally {
       wait(false);
@@ -361,6 +396,7 @@ function App() {
           model={model}
           close={() => talk(false)}
           append={(text, r) => {
+            petReply(r);
             show((previous) => [
               ...previous,
               { role: "user", content: text },
@@ -368,6 +404,7 @@ function App() {
                 role: "assistant",
                 content: r.reply,
                 source: r.source,
+                active_style: r.active_style,
                 references: r.references,
                 semantic_match: r.semantic_match,
               },
@@ -451,6 +488,7 @@ function App() {
           <button
             aria-label="Sign out"
             onClick={async () => {
+              petSignal();
               await api("/auth/logout", {});
               location.reload();
             }}
@@ -604,6 +642,7 @@ function App() {
                               { excluded: !excluded },
                               "PUT",
                             );
+                            petSignal();
                             await load();
                           } catch (e) {
                             error(String(e));
@@ -641,7 +680,13 @@ function App() {
                       {m.role === "assistant" && <img src="/boba_idle.png" />}
                       <div>
                         {m.content}
-                        {m.source && <footer>BOBA · {m.source}</footer>}
+                        {m.source && (
+                          <footer>
+                            BOBA · {m.source}
+                            {m.active_style &&
+                              " · Adaptive / " + m.active_style}
+                          </footer>
+                        )}
                         {m.references?.some((cid) =>
                           chats.some((c) => c.id === cid && !c.excluded),
                         ) && (

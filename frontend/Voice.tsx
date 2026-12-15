@@ -12,6 +12,8 @@ type Step =
   | "Paused"
   | "Stopped";
 type Turn = {
+  active_style?: string;
+  pet_reaction?: string;
   reply: string;
   conversation_id: number;
   source: string;
