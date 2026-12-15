@@ -1,16 +1,16 @@
 """Windows integration check. Run with the desktop environment from repo root."""
 
 import os
-from pathlib import Path
 import sys
 import tempfile
 import time
+from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "BOBA"))
 from desktop import desktop
 
 
-def check(window, tray):
+def check(window, tray, pet):
     from System import Action
 
     form = window.native
@@ -24,6 +24,34 @@ def check(window, tray):
             time.sleep(0.15)
 
     assert window.events.loaded.wait(25)
+    import ctypes as c
+    from ctypes import wintypes as w
+
+    user = c.WinDLL("user32")
+    hit = user.WindowFromPoint
+    hit.argtypes = [w.POINT]
+    hit.restype = w.HWND
+    send = user.SendMessageW
+    send.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM]
+    cat = pet.form
+    hwnd = cat.Handle.ToInt64()
+    assert cat.Visible and cat.TopMost
+    x, y = cat.Left, cat.Top
+    mid = cat.Width // 2
+    assert hit(w.POINT(x + mid, y + mid)) == hwnd
+    assert hit(w.POINT(x + 2, y + 2)) != hwnd
+    center = (mid << 16) | mid
+    send(hwnd, 0x201, 1, center)
+    send(hwnd, 0x202, 0, center)
+    assert time.monotonic() - pet.pet_time < 1
+    send(hwnd, 0x201, 1, center)
+    send(hwnd, 0x200, 1, center - 40)
+    send(hwnd, 0x202, 0, center - 40)
+    assert cat.Left == x - 40
+    for visible in (False, True):
+        form.Invoke(Action(lambda: tray.ContextMenuStrip.Items[2].PerformClick()))
+        assert cat.Visible == visible
+    print("Transparent hit test, petting, drag and visibility PASS", flush=True)
     print("Loaded", js("document.title"), flush=True)
     wait(lambda: js("!!document.querySelector('[name=email]')"))
     js("""(() => {
@@ -45,7 +73,9 @@ def check(window, tray):
     assert tray.Visible
     form.Invoke(Action(lambda: form.Close()))
     wait(lambda: not form.Visible)
-    form.Invoke(Action(lambda: tray.ContextMenuStrip.Items[0].PerformClick()))
+    assert cat.Visible
+    send(hwnd, 0x203, 1, center)
+    send(hwnd, 0x202, 0, center)
     wait(lambda: form.Visible)
     print("Restored from tray", flush=True)
     form.BeginInvoke(Action(lambda: tray.ContextMenuStrip.Items[1].PerformClick()))

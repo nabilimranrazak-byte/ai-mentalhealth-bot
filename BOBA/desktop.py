@@ -2,11 +2,11 @@
 
 import ctypes
 import os
-from pathlib import Path
 import socket
 import sys
-from threading import Thread
 import time
+from pathlib import Path
+from threading import Thread
 
 import uvicorn
 import webview
@@ -61,6 +61,7 @@ def install_tray(form):
             )
 
     def cleanup(*_):
+        pet.close()
         tray.Visible = False
         tray.Dispose()
         menu.Dispose()
@@ -68,12 +69,15 @@ def install_tray(form):
 
     menu.Items.Add("Open BOBA").Click += reopen
     menu.Items.Add("Quit BOBA").Click += quit_app
+    from desktop_pet import DesktopPet
+
+    pet = DesktopPet(form, reopen, menu)
     tray.ContextMenuStrip = menu
     tray.DoubleClick += reopen
     form.FormClosing += closing
     form.FormClosed += cleanup
     tray.Visible = True
-    return tray
+    return tray, pet
 
 
 def desktop(profile, port=8765, test=None):
@@ -146,13 +150,13 @@ def desktop(profile, port=8765, test=None):
                         Action(lambda: tray.append(install_tray(window.native)))
                     )
                     if test:
-                        test(window, tray[0])
-                except Exception as exc:
+                        test(window, *tray[0])
+                except Exception as exc:  # noqa: BLE001 - propagate UI thread errors after shutdown
                     errors.append(exc)
 
                     def close():
                         if tray:
-                            tray[0].ContextMenuStrip.Items[1].PerformClick()
+                            tray[0][0].ContextMenuStrip.Items[1].PerformClick()
                         else:
                             window.native.Close()
 
