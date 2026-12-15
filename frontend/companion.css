@@ -1,0 +1,246 @@
+.deskButton,
+.desk button,
+.deskTop span,
+.deskTop,
+.deskActions,
+.deskTabs,
+.choices,
+.chatLine {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.deskButton {
+  font-weight: 600;
+  font-size: 13px;
+  color: #804024;
+  background: #fcebdc;
+  border-radius: 22px;
+  padding: 9px 13px;
+  font-variant-numeric: tabular-nums;
+}
+.deskDialog {
+  margin: auto;
+  border: 0;
+  background: #fffcf7;
+  color: #392e26;
+  border-radius: 25px;
+  width: min(390px, 95vw);
+  max-height: 95dvh;
+  box-shadow: 0 14px 80px #3c1e1640;
+}
+.deskDialog::backdrop {
+  background: #33221760;
+  backdrop-filter: blur(4px);
+}
+.deskWindow {
+  background: #fffcf7;
+  margin: 0;
+}
+.desk {
+  display: flex;
+  flex-direction: column;
+  padding: 18px 22px;
+  gap: 12px;
+  text-align: center;
+  font:
+    15px "Segoe UI",
+    sans-serif;
+  max-width: 520px;
+  margin: auto;
+}
+.desk small {
+  color: #766458;
+  font-size: 12px;
+}
+.deskTop span {
+  font-weight: 700;
+  margin-right: auto;
+}
+.deskTop button {
+  font-size: 13px;
+  color: #78422d;
+  padding: 4px;
+}
+.deskHero {
+  background: radial-gradient(ellipse at 50% 30%, #fff8e6, #f9e6cd);
+  border-radius: 19px;
+  padding: 10px;
+  position: relative;
+}
+.deskHero [role="status"] {
+  font:
+    600 18px Georgia,
+    serif;
+  letter-spacing: -0.4px;
+  margin: 4px auto;
+}
+.pet {
+  margin: auto;
+  position: relative;
+  transition: transform 0.18s;
+}
+.pet:hover {
+  transform: translateY(-3px);
+}
+.pet:active {
+  transform: scale(0.94);
+}
+.pet img {
+  width: 108px;
+  aspect-ratio: 1;
+  object-fit: contain;
+}
+.pet svg {
+  position: absolute;
+  right: -18px;
+  top: 9px;
+  color: #aa5817;
+  animation: shine 3s ease-in-out infinite;
+}
+@keyframes shine {
+  50% {
+    opacity: 0.32;
+    transform: rotate(16deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pet svg {
+    animation: none;
+  }
+  .pet {
+    transition: none;
+  }
+}
+.deskTabs {
+  background: #f2eee7;
+  padding: 4px;
+  border-radius: 13px;
+}
+.deskTabs button,
+.choices button,
+.deskActions button {
+  flex: 1;
+  justify-content: center;
+  padding: 7px 0;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.deskTabs [aria-pressed="true"] {
+  background: white;
+  box-shadow: 0 2px 4px #44241115;
+  color: #954326;
+}
+.choices button {
+  font-size: 13px;
+  border: 1px solid #ebe1d6;
+}
+.choices [aria-pressed="true"] {
+  background: #e2eee1;
+  color: #315f44;
+  border-color: #a0bea6;
+  opacity: 1;
+}
+.desk input {
+  padding: 10px;
+  font-size: 14px;
+  margin: 0;
+  border-radius: 10px;
+}
+.deskTask {
+  text-align: center;
+}
+.digits {
+  font-size: 46px;
+  letter-spacing: -2px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.desk progress {
+  width: 100%;
+  height: 5px;
+  appearance: none;
+  accent-color: #50795c;
+}
+.desk progress::-webkit-progress-bar {
+  background: #e8e4db;
+  border-radius: 8px;
+}
+.desk progress::-webkit-progress-value {
+  background: #50795c;
+  border-radius: 8px;
+}
+.deskActions button {
+  padding: 12px;
+  background: #f3ede5;
+}
+.deskActions .startTimer,
+.chatLine button {
+  color: #fff;
+  background: var(--coral);
+  flex: 5;
+}
+.quickChat {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.lastReply {
+  height: 150px;
+  border-radius: 12px;
+  background: #f6f1e9;
+  padding: 12px;
+  overflow: auto;
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.chatLine input {
+  min-width: 0;
+}
+.chatLine button {
+  padding: 10px;
+  border-radius: 50%;
+}
+@media (max-width: 900px) {
+  .deskButton span {
+    display: none;
+  }
+  .deskButton {
+    padding: 8px;
+  }
+}
+@media (max-width: 460px) {
+  .workspace header {
+    gap: 5px;
+    padding: 11px 8px;
+  }
+  .workspace header select {
+    max-width: 33vw;
+  }
+  .desk {
+    padding: 14px;
+    gap: 10px;
+  }
+}
+@media (max-width: 340px) {
+  .memoryStatus {
+    font-size: 0;
+    gap: 0;
+  }
+}
+@media (max-height: 530px) {
+  .pet img {
+    width: 65px;
+  }
+  .desk {
+    padding: 11px;
+    gap: 8px;
+  }
+  .lastReply {
+    height: 96px;
+  }
+}

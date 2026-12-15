@@ -4,6 +4,16 @@ BOBA is a local web companion for students and workers. Switch between Companion
 
 ![BOBA chat screen](docs/desktop.png)
 
+## Desk buddy
+
+Select **Desk buddy** in the header. Pick a 15, 25 or 50 minute focus session, enter an optional task and start the timer. Take a five-minute break between sessions. Click BOBA for a reaction or use **Chat** to continue your current conversation with the same draft and model.
+
+Choose **Float** to keep BOBA above other windows on browsers that support Document Picture-in-Picture. Keep the main tab open and use **Dock** to return. Other browsers can use the in-page panel.
+
+Closing the panel keeps the timer running. The timer and daily focus count are saved per account in this browser when local storage is available. They do not sync between devices. Reloading clears the task label. Breaks do not count as focus sessions.
+
+To run the browser check after building the frontend, install Chrome and the Python package `playwright` in the backend environment. Run `python tests/desk_check.py` from the repository root. The check uses a temporary database and demo chat.
+
 ## Talk to BOBA
 
 On a fresh Windows checkout or when upgrading from the original Piper version run **Setup Voice.cmd** once before launching. This installs the speech packages, downloads the [Kokoro model and voices](https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.0) (about 354 MB) and the [Amy medium voice](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/amy/medium) and caches [Faster Whisper base](https://huggingface.co/Systran/faster-whisper-base). These model files are not included in source control. Restart the server and rebuild the frontend if updating an existing checkout.

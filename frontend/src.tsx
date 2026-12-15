@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import Voice from "./Voice";
 import "./style.css";
+import Companion from "./Companion";
 
 const modes = [
   ["Companion", MessageCircle, "Just chat", "What’s on your mind?"],
@@ -271,10 +272,15 @@ function App() {
   const [settings, configure] = useState(false);
   const excluded = chats.find((c) => c.id === id)?.excluded;
   const bottom = useRef<HTMLDivElement>(null);
+  const userModel = useRef("");
   async function refresh() {
     const m = await api("/chat/models");
     options(m);
-    select(m[0] || "demo");
+    select(
+      userModel.current === "demo" || m.includes(userModel.current)
+        ? userModel.current
+        : m[0] || "demo",
+    );
   }
   function load() {
     return api("/chat/history").then(list);
@@ -462,6 +468,19 @@ function App() {
           >
             <Menu />
           </button>
+          <Companion
+            key={email}
+            account={email}
+            model={model}
+            mode={modes[mode][0]}
+            draft={draft}
+            write={write}
+            busy={busy}
+            problem={err}
+            send={send}
+            blocked={voice || settings}
+            reply={entries.at(-1)?.content}
+          />{" "}
           <span className="status">
             {model === "demo" ? "Scripted demo" : "Local AI"}
           </span>
@@ -483,7 +502,10 @@ function App() {
             aria-label="Model"
             value={model}
             disabled={busy}
-            onChange={(e) => select(e.target.value)}
+            onChange={(e) => {
+              userModel.current = e.target.value;
+              select(e.target.value);
+            }}
           >
             {models.map((m) => (
               <option key={m}>{m}</option>
